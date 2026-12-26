@@ -51,15 +51,15 @@ final class HomeTheme {
 
     // Layout metrics (dp)
     static final int SIDE_PAD_DP = 52;
-    static final int NAV_ROW_H_DP = 63;
+    static final int NAV_ROW_H_DP = 55;
     static final int NAV_ITEM_SPACING_DP = 10;
-    static final int NAV_CIRCLE_DP = 48;
-    static final int DOCK_REST_Y_DP = 260;
+    static final int NAV_CIRCLE_DP = 40;
+    static final int DOCK_REST_Y_DP = 266;
     static final int DOCK_FLOAT_Y_DP = 22;
     static final int NAV_PILL_BOTTOM_DP = DOCK_FLOAT_Y_DP - 11 + 3 + NAV_ROW_H_DP;
-    static final int DOCK_HEIGHT_DP = 48;
-    static final int PINNED_W_DP = 85;
-    static final int PINNED_H_DP = 48;
+    static final int DOCK_HEIGHT_DP = 40;
+    static final int PINNED_W_DP = 72;
+    static final int PINNED_H_DP = 40;
     static final int PINNED_GAP_DP = 8;
     static final int PINNED_COUNT = 6;
     static final int GRID_COLS = 5;

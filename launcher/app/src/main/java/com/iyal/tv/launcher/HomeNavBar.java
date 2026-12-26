@@ -25,8 +25,8 @@ import java.util.List;
  * - Dynamic 12sp #F0F0F0 label snapped after 66ms delay beneath the focused dock icon
  */
 final class HomeNavBar {
-    private static final float ICON_BOX_DP = 38f;
-    private static final float INPUTS_ICON_BOX_DP = 40f;
+    private static final float ICON_BOX_DP = 32f;
+    private static final float INPUTS_ICON_BOX_DP = 33f;
     private static final float SCALE_UNFOCUSED = 20f / 28f;
     private static final float SCALE_SELECTED_UNFOCUSED = 24f / 28f;
     private static final float SCALE_FOCUSED = 1.0f;
@@ -34,7 +34,7 @@ final class HomeNavBar {
     private static final float BG_SCALE_FOCUS = 1.20f;
     private static final float RIGHT_BG_SCALE_REST = 1.00f;
     private static final float RIGHT_BG_SCALE_FOCUS = 1.20f;
-    private static final float RIGHT_PLATE_DP = 48f;
+    private static final float RIGHT_PLATE_DP = 40f;
     private static final float RIGHT_ICON_UNFOCUSED = 40f / 48f;
     private static final int RIGHT_FILL_REST = 0xFF5A5A5A;
     private static final int RIGHT_GLYPH_REST = 0xFFC2C2C2;
@@ -115,7 +115,7 @@ final class HomeNavBar {
         pillBg.setBackgroundResource(R.drawable.home_dock_pill);
         pillBg.setAlpha(0f);
         FrameLayout.LayoutParams dpLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(66), Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(58), Gravity.TOP);
         dpLp.topMargin = theme.dp(3);
         dpLp.setMarginStart(theme.dp(HomeTheme.SIDE_PAD_DP - 8));
         dpLp.setMarginEnd(theme.dp(HomeTheme.SIDE_PAD_DP - 8));
@@ -125,7 +125,7 @@ final class HomeNavBar {
         spotlight.setBackground(new HomeTheme.OverheadGlowDrawable(theme.d));
         spotlight.setAlpha(0f);
         FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(
-                theme.dp(180), theme.dp(66), Gravity.TOP | Gravity.START);
+                theme.dp(168), theme.dp(58), Gravity.TOP | Gravity.START);
         spLp.topMargin = theme.dp(2);
         root.addView(spotlight, spLp);
 
@@ -135,9 +135,9 @@ final class HomeNavBar {
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
         bar.setPadding(theme.dp(HomeTheme.SIDE_PAD_DP), 0, theme.dp(HomeTheme.SIDE_PAD_DP), 0);
-        // Centered at 36dp inside the 66dp pill (matches 48dp rest -> 57.6dp focused dock items).
+        // Centered at 32dp inside root (matches stock 5dp torch beam above focused 54dp pinned app).
         FrameLayout.LayoutParams dbLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(60), Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(52), Gravity.TOP);
         dbLp.topMargin = theme.dp(6);
         root.addView(bar, dbLp);
 
@@ -188,7 +188,7 @@ final class HomeNavBar {
         navLabel.setSingleLine(true);
         FrameLayout.LayoutParams hlLp = new FrameLayout.LayoutParams(
                 theme.dp(150), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        hlLp.topMargin = theme.dp(72);
+        hlLp.topMargin = theme.dp(63);
         root.addView(navLabel, hlLp);
         activeLabelTarget = homeBtn;
     }
@@ -224,7 +224,7 @@ final class HomeNavBar {
     void refreshProfile() {
         Profiles.Profile p = Profiles.active(activity);
         if (p != null) {
-            profileImg.setImageDrawable(Profiles.loadAvatarDrawable(activity, p, theme.dp(58)));
+            profileImg.setImageDrawable(Profiles.loadAvatarDrawable(activity, p, theme.dp(48)));
             profileImg.clearColorFilter();
         } else {
             profileImg.setImageResource(R.drawable.ic_profile_nav);
@@ -254,8 +254,8 @@ final class HomeNavBar {
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
                 if (!f && v.isSelected()) return;
-                // 85x48 -> 100.3x56.6dp (1.18x), fits strictly inside 8dp gaps and 66dp pill with zero overlap.
-                v.animate().scaleX(f ? 1.18f : 1f).scaleY(f ? 1.18f : 1f)
+                // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted flat above More Apps / Settings.
+                v.animate().scaleX(f ? 4f / 3f : 1f).scaleY(f ? 4f / 3f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                         .setInterpolator(HomeTheme.EASE).start();
                 v.setTranslationZ(f ? 2.5f * theme.d : 0f);
@@ -581,18 +581,18 @@ final class HomeNavBar {
         lp.setMarginEnd(theme.dp(HomeTheme.NAV_ITEM_SPACING_DP));
         wrap.setLayoutParams(lp);
 
-        // Uniformly scaled ProfilePickerIcon: 48dp rest -> 58dp focused (1.208x), flat with no ring or shadow.
+        // Stock Fire TV ProfilePickerIcon: 40dp rest -> 48dp focused (1.20x), flat with no black ring or shadow.
         profileImg = new ImageView(activity);
         profileImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int avSize = theme.dp(58);
-        profileImg.setScaleX(48f / 58f);
-        profileImg.setScaleY(48f / 58f);
+        int avSize = theme.dp(48);
+        profileImg.setScaleX(40f / 48f);
+        profileImg.setScaleY(40f / 48f);
         wrap.addView(profileImg, new FrameLayout.LayoutParams(avSize, avSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
             v.setTranslationZ(f ? 16f * theme.d : 0f);
             profileImg.animate().cancel();
-            profileImg.animate().scaleX(f ? 1.0f : 48f / 58f).scaleY(f ? 1.0f : 48f / 58f)
+            profileImg.animate().scaleX(f ? 1.0f : 40f / 48f).scaleY(f ? 1.0f : 40f / 48f)
                     .setStartDelay(f ? DELAY_MS : 0L)
                     .setDuration(f ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                     .setInterpolator(f ? HomeTheme.DECELERATE_1 : LINEAR).start();
@@ -715,8 +715,8 @@ final class HomeNavBar {
         moreAppsIcon = new ImageView(activity);
         moreAppsIcon.setImageResource(R.drawable.ic_apps_nav);
         moreAppsIcon.setColorFilter(RIGHT_GLYPH_REST);
-        // Uniformly scaled (x1.20): 49dp * (40/48) * 0.67 = 27.4dp inside 48dp plate.
-        int iSize = theme.dp(49);
+        // ic_apps_nav fills 67% of its 42x42 viewport: 41dp * (40/48) * 0.67 = 22.9dp (stock: 23.0dp)
+        int iSize = theme.dp(41);
         moreAppsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
         moreAppsIcon.setScaleY(RIGHT_ICON_UNFOCUSED);
         wrap.addView(moreAppsIcon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
@@ -765,8 +765,8 @@ final class HomeNavBar {
         settingsIcon = new ImageView(activity);
         settingsIcon.setImageResource(R.drawable.ic_settings_nav);
         settingsIcon.setColorFilter(RIGHT_GLYPH_REST);
-        // Uniformly scaled (x1.20): 53dp * (40/48) * 0.6875 = 30.4dp inside 48dp disc.
-        int iSize = theme.dp(53);
+        // ic_settings_nav fills 68.75% of its 36x36 viewport: 44dp * (40/48) * 0.6875 = 25.2dp (stock: 25.0dp)
+        int iSize = theme.dp(44);
         settingsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
         settingsIcon.setScaleY(RIGHT_ICON_UNFOCUSED);
         wrap.addView(settingsIcon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
