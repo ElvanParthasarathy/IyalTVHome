@@ -23,7 +23,7 @@ import java.util.List;
  * - Dynamic 12sp #F0F0F0 label snapped after 66ms delay beneath the focused dock icon
  */
 final class HomeNavBar {
-    private static final float ICON_BOX_DP = 28f;
+    private static final float ICON_BOX_DP = 32f;
     private static final float INPUTS_ICON_BOX_DP = 33f;
     private static final float SCALE_UNFOCUSED = 20f / 28f;
     private static final float SCALE_SELECTED_UNFOCUSED = 24f / 28f;

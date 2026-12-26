@@ -37,7 +37,7 @@ final class HomeTheme {
     static final int GRAY_300 = 0xFF8F8F8F;
     static final int GRAY_500 = 0xFF5A5A5A;
     static final int GRAY_700 = 0xFF2A2A2A;
-    static final int NAV_ICON_CIRCLE = 0xFF000000;
+    static final int NAV_ICON_CIRCLE = 0xFF1A1A1A;
     static final int BORDER_START = 0xFF56544F;
     static final int BORDER_END = 0xFFFFF0DA;
     static final int CARD_TITLE_TEXT = GRAY_50;
@@ -52,7 +52,7 @@ final class HomeTheme {
     // Layout metrics (dp)
     static final int SIDE_PAD_DP = 52;
     static final int NAV_ROW_H_DP = 55;
-    static final int NAV_ITEM_SPACING_DP = 8;
+    static final int NAV_ITEM_SPACING_DP = 10;
     static final int NAV_CIRCLE_DP = 40;
     static final int DOCK_REST_Y_DP = 266;
     static final int DOCK_FLOAT_Y_DP = 22;
