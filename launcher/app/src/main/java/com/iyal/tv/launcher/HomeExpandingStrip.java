@@ -35,6 +35,7 @@ final class HomeExpandingStrip {
     static final float BEVEL_DP = 5.0f;
     static final float FOCUS_INNER_RATIO = 224f / 168f;
     static final float ANCHOR_SHIFT_DP = 2.0f; // 52dp rest start -> 50dp focused outer bevel left
+    static final float FOCUS_GAP_DP = 6.0f; // Tighten gaps touching the focused/transitioning card
     private static final long ANIM_MS = 250L;
 
     static final class Item {
@@ -137,7 +138,8 @@ final class HomeExpandingStrip {
 
     int targetScrollForIndex(int index) {
         if (index < 0) return 0;
-        return Math.max(0, baseLeft(index) + theme.dp(ANCHOR_SHIFT_DP));
+        float pull = (index > 0) ? Math.max(0f, gapPx - theme.dp(FOCUS_GAP_DP)) : 0f;
+        return Math.max(0, Math.round(baseLeft(index) - pull + theme.dp(ANCHOR_SHIFT_DP)));
     }
 
     int indexOf(View outer) {
@@ -209,7 +211,9 @@ final class HomeExpandingStrip {
     }
 
     private void applyGeometry() {
-        float cumulativeExpand = 0f;
+        float cumulative = 0f;
+        float prevP = 0f;
+        float pull = Math.max(0f, gapPx - theme.dp(FOCUS_GAP_DP));
         float baseInnerScaleX = innerW / (float) tileW;
         float baseInnerScaleY = innerH / (float) tileH;
         float expandH = outerH - tileH;
@@ -224,8 +228,12 @@ final class HomeExpandingStrip {
             float liveH = tileH + expandH * p;
             float bInset = bevelPx * p;
 
-            // Rigid gap-preserving layout shift: adjacent cards always stay EXACTLY 4.0dp apart!
-            it.outer.setTranslationX(cumulativeExpand);
+            // Keep 20dp rest spacing between unfocused cards; tighten gaps touching the focused
+            // card to 6dp (using clamp01(prevP + p) so the right half stays 100% rigid mid-glide).
+            if (i > 0) {
+                cumulative -= pull * HomeTheme.clamp01(prevP + p);
+            }
+            it.outer.setTranslationX(cumulative);
             it.outer.setTranslationZ(p > 0.005f ? zMax * p : 0f);
             it.outer.setElevation(p > 0.005f ? eMax * p : 0f);
 
@@ -247,7 +255,8 @@ final class HomeExpandingStrip {
             it.bevel.setLiveSize(liveW, liveH, bevelAlpha);
             it.bevelView.setAlpha(bevelAlpha > 0.005f ? 1f : 0f);
 
-            cumulativeExpand += dw;
+            cumulative += dw;
+            prevP = p;
         }
     }
 
