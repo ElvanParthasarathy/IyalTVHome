@@ -30,8 +30,11 @@ final class HomeNavBar {
     private static final float BG_SCALE_REST = 1.08f;
     private static final float BG_SCALE_FOCUS = 1.20f;
     private static final float RIGHT_BG_SCALE_REST = 1.00f;
-    private static final float RIGHT_BG_SCALE_FOCUS = 1.12f;
-    private static final float RIGHT_PLATE_DP = 38f;
+    private static final float RIGHT_BG_SCALE_FOCUS = 1.20f;
+    private static final float RIGHT_PLATE_DP = 40f;
+    private static final float RIGHT_ICON_UNFOCUSED = 40f / 48f;
+    private static final int RIGHT_FILL_REST = 0xFF5A5A5A;
+    private static final int RIGHT_GLYPH_REST = 0xFFC2C2C2;
     private static final long DELAY_MS = 66L;
     private static final long BG_FOCUS_DUR_MS = 233L;
     private static final long ICON_FOCUS_DUR_MS = 166L;
@@ -382,8 +385,8 @@ final class HomeNavBar {
         settingsRestDisc.animate().cancel();
         settingsRestDisc.animate().alpha(lit ? 0f : 1f).setDuration(lit ? 66L : 100L).start();
         animateRightCircle(settingsFocusCircle, lit);
-        animateIconScale(settingsIcon, lit, false);
-        settingsIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+        animateRightIconScale(settingsIcon, lit);
+        settingsIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : RIGHT_GLYPH_REST);
     }
 
     void setMoreAppsSelected(boolean selected) {
@@ -402,8 +405,19 @@ final class HomeNavBar {
                 .setStartDelay(focused ? DELAY_MS : 0L)
                 .setDuration(lit ? BG_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                 .setInterpolator(lit ? HomeTheme.DECELERATE_1 : LINEAR).start();
-        animateIconScale(moreAppsIcon, focused, moreAppsSelected);
-        moreAppsIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : 0xFFDADADA);
+        animateRightIconScale(moreAppsIcon, lit);
+        moreAppsIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : RIGHT_GLYPH_REST);
+    }
+
+    private void animateRightIconScale(View icon, boolean focused) {
+        float targetScale = focused ? SCALE_FOCUSED : RIGHT_ICON_UNFOCUSED;
+        icon.animate().cancel();
+        icon.animate()
+                .scaleX(targetScale).scaleY(targetScale)
+                .setStartDelay(focused ? DELAY_MS : 0L)
+                .setDuration(focused ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
+                .setInterpolator(focused ? HomeTheme.DECELERATE_1 : LINEAR)
+                .start();
     }
 
     private void animateRightCircle(View circle, boolean focused) {
@@ -658,12 +672,12 @@ final class HomeNavBar {
         wrap.setClipChildren(false);
         int size = theme.dp(HomeTheme.DOCK_HEIGHT_DP);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.setMarginStart(theme.dp(3));
+        lp.setMarginStart(theme.dp(HomeTheme.PINNED_GAP_DP));
         wrap.setLayoutParams(lp);
 
         moreAppsPlate = new View(activity);
         moreAppsRest = new GradientDrawable();
-        moreAppsRest.setColor(0xCC5A5A5A);
+        moreAppsRest.setColor(RIGHT_FILL_REST);
         moreAppsRest.setCornerRadius(theme.dp(2f));
         moreAppsActive = new GradientDrawable();
         moreAppsActive.setColor(HomeTheme.NAV_ICON_CIRCLE);
@@ -677,11 +691,12 @@ final class HomeNavBar {
 
         moreAppsIcon = new ImageView(activity);
         moreAppsIcon.setImageResource(R.drawable.ic_apps_nav);
-        moreAppsIcon.setColorFilter(0xFFDADADA);
+        moreAppsIcon.setColorFilter(RIGHT_GLYPH_REST);
         moreAppsIcon.setElevation(4f * theme.d);
-        int iSize = theme.dp(30);
-        moreAppsIcon.setScaleX(SCALE_UNFOCUSED);
-        moreAppsIcon.setScaleY(SCALE_UNFOCUSED);
+        // ic_apps_nav fills 67% of its 42x42 viewport: 41dp * (40/48) * 0.67 = 22.9dp (stock: 23.0dp)
+        int iSize = theme.dp(41);
+        moreAppsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
+        moreAppsIcon.setScaleY(RIGHT_ICON_UNFOCUSED);
         wrap.addView(moreAppsIcon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
@@ -706,14 +721,14 @@ final class HomeNavBar {
         wrap.setClipChildren(false);
         int size = theme.dp(HomeTheme.DOCK_HEIGHT_DP);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.setMarginStart(theme.dp(2));
+        lp.setMarginStart(theme.dp(HomeTheme.PINNED_GAP_DP));
         wrap.setLayoutParams(lp);
 
         int cSize = theme.dp(RIGHT_PLATE_DP);
         settingsRestDisc = new View(activity);
         GradientDrawable sCircle = new GradientDrawable();
         sCircle.setShape(GradientDrawable.OVAL);
-        sCircle.setColor(0xFF3A3A3A);
+        sCircle.setColor(RIGHT_FILL_REST);
         settingsRestDisc.setBackground(sCircle);
         settingsRestDisc.setScaleX(RIGHT_BG_SCALE_REST);
         settingsRestDisc.setScaleY(RIGHT_BG_SCALE_REST);
@@ -726,11 +741,12 @@ final class HomeNavBar {
 
         settingsIcon = new ImageView(activity);
         settingsIcon.setImageResource(R.drawable.ic_settings_nav);
-        settingsIcon.setColorFilter(HomeTheme.GRAY_300);
+        settingsIcon.setColorFilter(RIGHT_GLYPH_REST);
         settingsIcon.setElevation(4f * theme.d);
-        int iSize = theme.dp(32);
-        settingsIcon.setScaleX(SCALE_UNFOCUSED);
-        settingsIcon.setScaleY(SCALE_UNFOCUSED);
+        // ic_settings_nav fills 68.75% of its 36x36 viewport: 44dp * (40/48) * 0.6875 = 25.2dp (stock: 25.0dp)
+        int iSize = theme.dp(44);
+        settingsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
+        settingsIcon.setScaleY(RIGHT_ICON_UNFOCUSED);
         wrap.addView(settingsIcon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
