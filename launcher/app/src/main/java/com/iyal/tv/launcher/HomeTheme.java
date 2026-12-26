@@ -85,6 +85,7 @@ final class HomeTheme {
     static final long FOCUS_DOWN_MS = 85L;
     static final PathInterpolator EASE = new PathInterpolator(0.04f, 0.89f, 0.18f, 0.99f);
     static final PathInterpolator DECELERATE_1 = new PathInterpolator(0f, 0.6f, 0.4f, 1f);
+    static final PathInterpolator ANDROID_DECELERATE = new PathInterpolator(0f, 0f, 0.4f, 1f);
     static final PathInterpolator EASE_ACCEL_DECEL = new PathInterpolator(0.42f, 0f, 0.06f, 0.99f);
     static final PathInterpolator AUTO_EXPAND_EASE = new PathInterpolator(0.33f, 0f, 0.33f, 1f);
 

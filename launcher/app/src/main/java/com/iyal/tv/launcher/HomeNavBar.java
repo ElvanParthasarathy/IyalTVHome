@@ -286,8 +286,8 @@ final class HomeNavBar {
         int n = all.size();
         for (int i = 0; i < n; i++) {
             View v = all.get(i);
-            v.setNextFocusLeftId(i > 0 ? all.get(i - 1).getId() : v.getId());
-            v.setNextFocusRightId(i < n - 1 ? all.get(i + 1).getId() : v.getId());
+            v.setNextFocusLeftId(n > 1 ? all.get((i - 1 + n) % n).getId() : v.getId());
+            v.setNextFocusRightId(n > 1 ? all.get((i + 1) % n).getId() : v.getId());
             v.setNextFocusUpId(v.getId());
             if (v == settingsBtn) {
                 v.setNextFocusDownId(firstSettingsTile != null ? firstSettingsTile.getId() : v.getId());

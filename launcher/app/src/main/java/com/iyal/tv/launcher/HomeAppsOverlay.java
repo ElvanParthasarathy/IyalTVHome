@@ -43,8 +43,13 @@ final class HomeAppsOverlay {
     private final Callbacks callbacks;
     private final FrameLayout root;
 
-    private static final int PEEK_SHIFT_DP = 52;
-    private static final float ACTION_FOCUS_SCALE = 1.34f;
+    private static final float HOME_STRIP_SHIFT_DP = 9.75f;
+    private static final float HOME_ACTION_TUCK_DP = 47.5f;
+    private static final float ACTION_REST_TOP_DP = 224f;
+    private static final float ACTION_ROW_GAP_DP = 10f;
+    private static final float HEADER_HEIGHT_DP = 24f;
+    private static final float CONTENT_TOP_DP = 283f;
+    private static final float BEVEL_SHADOW_PAD_DP = 10f;
 
     // Default horizontal view ("Your apps & channels" — ALSO the peeking row on Home!)
     private final FrameLayout stripPane;
@@ -78,6 +83,9 @@ final class HomeAppsOverlay {
     private final HomeSpring actionSpring;
     private final HomeScrollEngine stripScroller;
     private final HomeScrollEngine actionScroller;
+    private final HomeExpandingStrip stripExpander;
+    private final HomeExpandingStrip actionExpander;
+    private int stripStartIndex = 0;
     private int targetStripScrollX = 0;
     private int targetActionScrollX = 0;
     private float floatProgress = 0f;
@@ -147,45 +155,13 @@ final class HomeAppsOverlay {
         glowLayer.addView(ambientGlowA, HomeTheme.matchParent());
         glowLayer.addView(ambientGlowB, HomeTheme.matchParent());
 
-        // Right-side vivid focused app artwork matched to real Fire TV VLC strip (ftv_user_vlc.png)
-        // Uses a transparent DST_IN alpha mask so artwork melts directly into glowLayer with ZERO vertical seam!
-        artWrap = new FrameLayout(activity) {
-            private final android.graphics.Paint maskPaint = new android.graphics.Paint();
-            {
-                maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
-            }
-            @Override
-            protected void dispatchDraw(android.graphics.Canvas canvas) {
-                int w = getWidth();
-                int h = getHeight();
-                if (w <= 0 || h <= 0) return;
-                int save = canvas.saveLayer(0f, 0f, w, h, null);
-                super.dispatchDraw(canvas);
-                // Smooth horizontal fade-in from left (0% -> 100% by 44% width)
-                maskPaint.setShader(new android.graphics.LinearGradient(
-                        0f, 0f, w * 0.44f, 0f,
-                        new int[]{0x00FFFFFF, 0x44FFFFFF, 0xCCFFFFFF, 0xFFFFFFFF},
-                        new float[]{0f, 0.25f, 0.65f, 1f},
-                        android.graphics.Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, h, maskPaint);
-                // Smooth top edge melt below navbar pill
-                maskPaint.setShader(new android.graphics.LinearGradient(
-                        0f, 0f, 0f, theme.dp(44),
-                        new int[]{0x00FFFFFF, 0xFFFFFFFF},
-                        null, android.graphics.Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, h, maskPaint);
-                // Smooth bottom edge melt behind "Your apps & channels"
-                maskPaint.setShader(new android.graphics.LinearGradient(
-                        0f, h - theme.dp(92), 0f, h,
-                        new int[]{0xFFFFFFFF, 0x00FFFFFF},
-                        null, android.graphics.Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, h, maskPaint);
-                canvas.restoreToCount(save);
-            }
-        };
+        // Right-side vivid focused app artwork melted seamlessly into glowLayer.
+        // Pre-masked ONCE per app change into a single reusable offscreen bitmap (ZERO saveLayer
+        // and ZERO LinearGradient allocations during animations — huge win on Fire TV & Mi TV Stick).
+        artWrap = new FrameLayout(activity);
         artWrap.setAlpha(0f);
         artPreview = new ImageView(activity);
-        artPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        artPreview.setScaleType(ImageView.ScaleType.FIT_XY);
         artPreview.setAlpha(0.92f);
         artWrap.addView(artPreview, HomeTheme.matchParent());
 
@@ -267,12 +243,25 @@ final class HomeAppsOverlay {
                 theme.dp(320), theme.dp(165), Gravity.TOP | Gravity.START));
 
         // Vertical stack: section header + horizontal scrolling banner strip + action cards row
+        // Exact live Fire TV (ftv_motion_ref.mp4) dimensions at 960x540dp:
+        //  - rowHeader:    y = 283..307dp (text bottom at ~303.5dp)
+        //  - hScroll:      y = 307..443dp (fixed 136dp outer height, cards vertically centered)
+        //  - actionScroll: y = 453..589dp (10dp gap below focused bevel; unfocused card top = 473.75dp)
+        int fullW = activity.getResources().getDisplayMetrics().widthPixels - sidePad * 2;
+        int initGap = theme.dp(HomeTheme.GRID_GAP_DP);
+        int initTileW = (fullW - initGap * (HomeTheme.GRID_COLS - 1)) / HomeTheme.GRID_COLS;
+        int initTileH = Math.round(initTileW * 9f / 16f);
+        stripExpander = new HomeExpandingStrip(theme);
+        stripExpander.configure(initTileW, initTileH, initGap);
+        actionExpander = new HomeExpandingStrip(theme);
+        actionExpander.configure(initTileW, initTileH, initGap);
+
         contentCol = new LinearLayout(activity);
         contentCol.setOrientation(LinearLayout.VERTICAL);
         contentCol.setClipChildren(false);
         contentCol.setClipToPadding(false);
         FrameLayout.LayoutParams ccLp = HomeTheme.matchParent();
-        ccLp.topMargin = theme.dp(281);
+        ccLp.topMargin = theme.dp(CONTENT_TOP_DP);
         stripPane.addView(contentCol, ccLp);
 
         rowHeader = new TextView(activity);
@@ -280,11 +269,14 @@ final class HomeAppsOverlay {
         rowHeader.setTextColor(HomeTheme.GRAY_50);
         rowHeader.setTextSize(14f);
         rowHeader.setTypeface(theme.fontMedium);
-        rowHeader.setPadding(sidePad, 0, sidePad, 0);
+        rowHeader.setGravity(Gravity.BOTTOM | Gravity.START);
+        rowHeader.setIncludeFontPadding(false);
+        rowHeader.setPadding(sidePad, 0, sidePad, theme.dp(3.5f));
         rowHeader.setAlpha(0f);
-        contentCol.addView(rowHeader);
+        contentCol.addView(rowHeader, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(HEADER_HEIGHT_DP)));
 
-        // Override native jump-scroll so our 280ms HomeTheme.EASE animator owns 100% of strip scrolling.
+        // Override native jump-scroll so HomeScrollEngine owns 100% of strip scrolling (400ms tap / 37px/f hold).
         hScroll = new HorizontalScrollView(activity) {
             @Override
             protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect rect) {
@@ -297,31 +289,32 @@ final class HomeAppsOverlay {
         hScroll.setClipChildren(false);
         hScroll.setClipToPadding(false);
         // Exact Fire TV GridConstants: start = 52dp, end = GRID_END_SCROLL (2000dp) so even the
-        // very last app stays anchored flush at 52dp (GridComponentKt$GridItemRow$2.java:148).
-        hScroll.setPadding(sidePad, theme.dp(22), theme.dp(2000), theme.dp(14));
+        // very last app anchors flush at 50dp outer / 55dp inner (GridComponentKt$GridItemRow$2.java:148).
+        hScroll.setPadding(sidePad, 0, theme.dp(2000), 0);
         stripRow = new LinearLayout(activity);
         stripRow.setOrientation(LinearLayout.HORIZONTAL);
+        stripRow.setGravity(Gravity.CENTER_VERTICAL);
         stripRow.setClipChildren(false);
         stripRow.setClipToPadding(false);
         hScroll.addView(stripRow, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT, stripExpander.outerH()));
         contentCol.addView(hScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, stripExpander.outerH()));
 
-        // Subtle left-edge peek dim matching ftv_edge2.png so the previous peeking card calms down
+        // Subtle left-edge peek fade over the previous card (matches ftv_motion_ref.mp4 f029: bright & crisp)
         leftPeekDim = new View(activity);
         leftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xC8121212, 0x77121212, 0x00121212}));
+                new int[]{0x55121212, 0x22121212, 0x00121212}));
         leftPeekDim.setAlpha(0f);
         leftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams lpdLp = new FrameLayout.LayoutParams(
-                theme.dp(50), theme.dp(136), Gravity.TOP | Gravity.START);
-        lpdLp.topMargin = theme.dp(306);
+                theme.dp(46), stripExpander.outerH(), Gravity.TOP | Gravity.START);
+        lpdLp.topMargin = theme.dp(CONTENT_TOP_DP + HEADER_HEIGHT_DP);
         stripPane.addView(leftPeekDim, lpdLp);
 
-        // Action cards directly below: "My Apps" & "Get More Apps" using the exact same
-        // fixed-anchor horizontal scrolling rule as the strip (start = 52dp, end = GRID_END_SCROLL).
+        // Action cards directly below: "My Apps" & "Get More Apps" using the EXACT SAME
+        // HomeExpandingStrip layout-expansion geometry, 5dp bevel, 4dp gap, and 400ms scroll engine!
         actionScroll = new HorizontalScrollView(activity) {
             @Override
             protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect rect) {
@@ -333,34 +326,43 @@ final class HomeAppsOverlay {
         actionScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         actionScroll.setClipChildren(false);
         actionScroll.setClipToPadding(false);
-        actionScroll.setPadding(sidePad, theme.dp(38), theme.dp(2000), theme.dp(16));
-        actionScroll.setAlpha(0f);
+        actionScroll.setPadding(sidePad, 0, theme.dp(2000), 0);
+        actionScroll.setAlpha(1f);
 
         actionRow = new LinearLayout(activity);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setGravity(Gravity.CENTER_VERTICAL);
         actionRow.setClipChildren(false);
         actionRow.setClipToPadding(false);
         actionScroll.addView(actionRow, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        contentCol.addView(actionScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT, actionExpander.outerH()));
+        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, actionExpander.outerH());
+        asLp.topMargin = theme.dp(ACTION_ROW_GAP_DP);
+        contentCol.addView(actionScroll, asLp);
         rebuildActionCards(isTamil);
 
-        // Subtle left-edge peek dim over the previous action card when scrolled right (matching ftv_now_cmp.png)
+        // Subtle left-edge peek dim over My Apps when Get More Apps is focused (ftv_motion_ref.mp4 f103)
         actionLeftPeekDim = new View(activity);
         actionLeftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xC8121212, 0x77121212, 0x00121212}));
+                new int[]{0x55121212, 0x22121212, 0x00121212}));
         actionLeftPeekDim.setAlpha(0f);
         actionLeftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams alpdLp = new FrameLayout.LayoutParams(
-                theme.dp(50), theme.dp(136), Gravity.TOP | Gravity.START);
-        alpdLp.topMargin = theme.dp(223);
+                theme.dp(46), actionExpander.outerH(), Gravity.TOP | Gravity.START);
+        alpdLp.topMargin = theme.dp(ACTION_REST_TOP_DP);
         stripPane.addView(actionLeftPeekDim, alpdLp);
 
         stripScroller = new HomeScrollEngine(theme, false, new HomeScrollEngine.Sink() {
             @Override public int getOffset() { return hScroll.getScrollX(); }
-            @Override public void setOffset(int offset) { hScroll.scrollTo(offset, 0); }
+            @Override public void setOffset(int offset) {
+                hScroll.scrollTo(offset, 0);
+                float detailsAlpha = HomeTheme.clamp01((floatProgress - 0.16f) / 0.64f);
+                float upperKeep = 1f - HomeTheme.clamp01(actionProgress / 0.55f);
+                leftPeekDim.setAlpha(detailsAlpha * upperKeep
+                        * HomeTheme.clamp01(offset / (float) Math.max(1, theme.dp(24))));
+            }
         });
         actionScroller = new HomeScrollEngine(theme, false, new HomeScrollEngine.Sink() {
             @Override public int getOffset() { return actionScroll.getScrollX(); }
@@ -534,7 +536,7 @@ final class HomeAppsOverlay {
     void exitActionsToStrip() {
         actionsFocused = false;
         focusedActionCard = null;
-        resetActionNeighbors();
+        actionExpander.clearFocus(true);
         scrollActionsTo(0);
         actionSpring.animateTo(0f);
         View t = restoreFocusTarget();
@@ -548,31 +550,34 @@ final class HomeAppsOverlay {
         targetActionScrollX = 0;
         actionScroller.snapTo(0);
         actionLeftPeekDim.setAlpha(0f);
-        resetActionNeighbors();
+        actionExpander.clearFocus(false);
         actionSpring.snapTo(0f);
         applyCombinedTransforms();
         callbacks.onActionScroll(0f);
     }
 
-    private void resetActionNeighbors() {
-        for (int i = 0; i < actionRow.getChildCount(); i++) {
-            actionRow.getChildAt(i).animate().translationX(0f).setDuration(280)
-                    .setInterpolator(HomeTheme.AUTO_EXPAND_EASE).start();
-        }
-    }
-
     void saveScroll() {
-        lastStripScrollX = hScroll.getScrollX();
+        lastStripScrollX = targetStripScrollX;
+        stripExpander.clearFocus(true);
+        int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
+        int restX = stripExpander.baseLeft(stripPos);
+        if (Math.abs(hScroll.getScrollX() - restX) > 1) {
+            targetStripScrollX = restX;
+            lastStripScrollX = restX;
+            stripScroller.scrollTo(restX, true);
+        }
     }
 
     View restoreFocusTarget() {
         if (showingFullGrid) return firstGridTile;
         View t = stripTilesByIdx.get(lastStripIndex);
         if (t == null) t = firstStripTile;
-        final int targetX = lastStripScrollX;
-        if (hScroll.getScrollX() != targetX) {
+        int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
+        final int targetX = stripExpander.baseLeft(stripPos);
+        if (Math.abs(hScroll.getScrollX() - targetX) > theme.dp(4f)) {
+            targetStripScrollX = targetX;
+            lastStripScrollX = targetX;
             stripScroller.snapTo(targetX);
-            hScroll.post(() -> stripScroller.snapTo(targetX));
         }
         return t;
     }
@@ -611,20 +616,28 @@ final class HomeAppsOverlay {
 
         rowHeader.setAlpha(detailsAlpha * upperKeep);
         hScroll.setAlpha(upperKeep);
-        leftPeekDim.setAlpha(detailsAlpha * upperKeep);
-        actionScroll.setAlpha(Math.max(detailsAlpha, actMetaAlpha));
+        hScroll.setTranslationZ(ap < 0.2f ? 4f * theme.d : 0f);
+        float stripPeekFade = HomeTheme.clamp01(hScroll.getScrollX() / (float) Math.max(1, theme.dp(24)));
+        leftPeekDim.setAlpha(detailsAlpha * upperKeep * stripPeekFade);
+        // Keep My Apps / Get More Apps visible underneath the peeking Home strip (ftv_motion_ref.mp4 f000).
+        actionScroll.setAlpha(1f);
+        actionScroll.setTranslationZ(ap >= 0.2f ? 4f * theme.d : 0f);
         float actPeekFade = HomeTheme.clamp01(actionScroll.getScrollX() / (float) Math.max(1, theme.dp(24)));
         actionLeftPeekDim.setAlpha(actMetaAlpha * actPeekFade);
 
-        // Base shift from resting Home peek (p=0) -> expanded Apps (p=1)
-        float baseShift = (1f - floatProgress) * theme.dp(PEEK_SHIFT_DP);
-        // Second-stage shift when scrolled down to My Apps / Get More Apps:
-        // keeps focused action card anchored at y≈223..359dp (matching ftv_now_cmp.png).
-        float contentTop = contentCol.getTop() > 0 ? contentCol.getTop() : theme.dp(281);
-        float actTop = actionScroll.getTop() > 0
-                ? actionScroll.getTop() + actionScroll.getPaddingTop()
-                : theme.dp(210);
-        float actionShift = -ap * (contentTop + actTop - theme.dp(243));
+        // Exact Fire TV vertical positions (ftv_motion_ref.mp4):
+        //  - HOME (p=0):  strip = 337.5..432dp, My Apps = 436..530.5dp (4dp below strip)
+        //  - APPS (p=1):  strip outer = 307..443dp, My Apps top = 473.75dp (30.75dp below bevel)
+        //  - MY APPS:     My Apps outer = 224..360dp (234x136dp, centered with Get More Apps)
+        float baseShift = (1f - clamped) * theme.dp(HOME_STRIP_SHIFT_DP);
+        float actionTuck = -(1f - clamped) * theme.dp(HOME_ACTION_TUCK_DP);
+        actionScroll.setTranslationY(actionTuck);
+
+        float contentTop = contentCol.getTop() > 0 ? contentCol.getTop() : theme.dp(CONTENT_TOP_DP);
+        float actScrollTop = actionScroll.getTop() > 0
+                ? actionScroll.getTop()
+                : theme.dp(HEADER_HEIGHT_DP) + stripExpander.outerH() + theme.dp(ACTION_ROW_GAP_DP);
+        float actionShift = -ap * (contentTop + actScrollTop - theme.dp(ACTION_REST_TOP_DP));
         contentCol.setTranslationY(baseShift + actionShift);
 
         if ((focusedStripTile != null || focusedActionCard != null) && spotlight.getAlpha() > 0.02f) {
@@ -641,6 +654,9 @@ final class HomeAppsOverlay {
                     ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
             fullGridPane.setDescendantFocusability(showingFullGrid
                     ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        } else {
+            stripExpander.stop();
+            actionExpander.stop();
         }
     }
 
@@ -714,6 +730,8 @@ final class HomeAppsOverlay {
     }
 
     void openFullGrid(int focusIndex, Runnable onReady) {
+        stripExpander.stop();
+        actionExpander.stop();
         resetActionScroll();
         showingFullGrid = true;
         callbacks.onFullGridChanged(true);
@@ -768,6 +786,7 @@ final class HomeAppsOverlay {
     }
 
     void rebuild(AppAdapter adapter) {
+        stripExpander.clear();
         stripRow.removeAllViews();
         fullGridTrayHost.removeAllViews();
         fullGridRows.removeAllViews();
@@ -781,35 +800,18 @@ final class HomeAppsOverlay {
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
         int cols = HomeTheme.GRID_COLS;
         int tileW = (fullW - gap * (cols - 1)) / cols;
-        int tileH = Math.round(tileW * 0.56f);
+        int tileH = Math.round(tileW * 9f / 16f);
+        stripExpander.configure(tileW, tileH, gap);
 
         // 1. Horizontal scrolling strip ("Your apps & channels" — skip the 6 pinned dock apps)
         builtOnce = true;
         int start = total > HomeTheme.PINNED_COUNT ? HomeTheme.PINNED_COUNT : 0;
+        stripStartIndex = start;
         lastStripIndex = total > 0 ? Math.max(start, Math.min(total - 1, lastStripIndex)) : 0;
         for (int i = start; i < total; i++) {
-            final int idx = i;
-            View c = HomeAppGrid.makeBannerCard(activity, theme, adapter, i, false, true,
-                    HomeAppGrid.STRIP_FOCUS_SCALE, true,
-                    (appIdx, v, h) -> {
-                        lastStripIndex = appIdx;
-                        focusedActionCard = null;
-                        focusedStripTile = v;
-                        if (actionsFocused || actionSpring.target() > 0.5f) {
-                            actionsFocused = false;
-                            scrollActionsTo(0);
-                            actionSpring.animateTo(0f);
-                        }
-                        if (myAppsCard != null) myAppsCard.setNextFocusUpId(v.getId());
-                        if (getMoreCard != null) getMoreCard.setNextFocusUpId(v.getId());
-                        updateMiniDetails(adapter, appIdx, true);
-                        int tx = scrollStripTo(v);
-                        moveSpotlightTo(v, tx);
-                        callbacks.onNavFocusSound();
-                        callbacks.onAppFocused(appIdx);
-                    },
-                    callbacks::onAppClicked,
-                    callbacks::onAppLongClick);
+            final int appIdx = i;
+            final int stripPos = i - start;
+            View c = makeExpandingStripCard(adapter, appIdx, stripPos);
             c.setId(View.generateViewId());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, tileH);
             if (i > start) lp.setMarginStart(gap);
@@ -817,6 +819,10 @@ final class HomeAppsOverlay {
             stripTilesByIdx.put(i, c);
             if (i == start) firstStripTile = c;
             if (myAppsCard != null) c.setNextFocusDownId(myAppsCard.getId());
+        }
+        stripExpander.clearFocus(false);
+        if (stripRow.getHeight() != stripExpander.outerH() && stripRow.getLayoutParams() != null) {
+            stripRow.getLayoutParams().height = stripExpander.outerH();
         }
 
         // Link horizontal strip endpoints cleanly
@@ -891,7 +897,6 @@ final class HomeAppsOverlay {
             View c = HomeAppGrid.makeBannerCard(activity, theme, adapter, i, false,
                     false, HomeAppGrid.YAG_FOCUS_SCALE,
                     (appIdx, v, h) -> {
-                        callbacks.onNavFocusSound();
                         callbacks.onAppFocused(appIdx);
                         scrollOverflowForApp(appIdx, true);
                     },
@@ -941,18 +946,105 @@ final class HomeAppsOverlay {
         }
     }
 
+    private View makeExpandingStripCard(AppAdapter adapter, int appIdx, int stripPos) {
+        FrameLayout outer = new FrameLayout(activity);
+        outer.setFocusable(true);
+        outer.setClickable(true);
+        outer.setLongClickable(true);
+        outer.setClipChildren(false);
+        outer.setClipToPadding(false);
+
+        FrameLayout surface = HomeAppGrid.buildSharpBannerSurface(
+                activity, theme, adapter, appIdx, HomeTheme.CARD_RADIUS_DP * theme.d, true);
+        outer.addView(surface, HomeTheme.matchParent());
+
+        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
+        int outerW = stripExpander.outerW();
+        int outerH = stripExpander.outerH();
+        int expandTop = (outerH - stripExpander.tileH()) / 2;
+        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = stripExpander.createBevelDrawable(
+                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeExpandingStrip.BEVEL_DP * theme.d,
+                shadowPad);
+        View bevelView = new View(activity);
+        bevelView.setBackground(bevelDrawable);
+        bevelView.setAlpha(0f);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
+        bLp.leftMargin = -shadowPad;
+        bLp.topMargin = -expandTop - shadowPad;
+        outer.addView(bevelView, bLp);
+
+        stripExpander.add(outer, surface, bevelView, bevelDrawable);
+
+        LinearInterpolator linear = new LinearInterpolator();
+        outer.setOnFocusChangeListener((v, f) -> {
+            if (f) {
+                boolean wasActionsFocused = actionsFocused;
+                View prevStrip = focusedStripTile;
+                lastStripIndex = appIdx;
+                focusedActionCard = null;
+                focusedStripTile = v;
+                if (actionsFocused || actionSpring.target() > 0.5f) {
+                    actionsFocused = false;
+                    actionExpander.clearFocus(true);
+                    scrollActionsTo(0);
+                    actionSpring.animateTo(0f);
+                }
+                if (myAppsCard != null) myAppsCard.setNextFocusUpId(v.getId());
+                if (getMoreCard != null) getMoreCard.setNextFocusUpId(v.getId());
+                stripExpander.setFocusedIndex(stripPos, true);
+                updateMiniDetails(adapter, appIdx, true);
+                int tx = scrollStripToIndex(stripPos);
+                moveSpotlightTo(v, tx);
+                // Play manual tick ONLY for horizontal strip <-> strip moves (HorizontalScrollView
+                // swallows LEFT/RIGHT; HOME->strip and My Apps->strip already play natively).
+                if (prevStrip != null && prevStrip != v && !wasActionsFocused) {
+                    callbacks.onNavFocusSound();
+                }
+                callbacks.onAppFocused(appIdx);
+            } else {
+                v.post(() -> {
+                    if (!stripRow.hasFocus()) stripExpander.clearFocus(true);
+                });
+            }
+        });
+        outer.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    v.animate().cancel();
+                    v.animate().scaleX(0.96f).scaleY(0.96f)
+                            .setDuration(HomeSettingsPane.TILE_KEYDOWN_MS).setInterpolator(linear).start();
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(HomeSettingsPane.TILE_KEYUP_MS).setInterpolator(HomeTheme.EASE).start();
+                }
+            }
+            return false;
+        });
+        outer.setOnClickListener(v -> callbacks.onAppClicked(appIdx));
+        outer.setOnLongClickListener(v -> {
+            callbacks.onAppLongClick(appIdx);
+            return true;
+        });
+        return outer;
+    }
+
     private void rebuildActionCards(boolean isTamil) {
+        actionExpander.clear();
         actionRow.removeAllViews();
         int fullW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
         int cardW = (fullW - gap * (HomeTheme.GRID_COLS - 1)) / HomeTheme.GRID_COLS;
         int cardH = Math.round(cardW * 9f / 16f);
+        actionExpander.configure(cardW, cardH, gap);
 
-        myAppsCard = makeActionCard(isTamil ? "எனது செயலிகள்" : "My Apps", true, this::openFullGrid);
+        myAppsCard = makeActionCard(isTamil ? "எனது செயலிகள்" : "My Apps", true, 0, this::openFullGrid);
         myAppsCard.setId(View.generateViewId());
         actionRow.addView(myAppsCard, new LinearLayout.LayoutParams(cardW, cardH));
 
-        getMoreCard = makeActionCard(isTamil ? "மேலும் செயலிகள் பெறு" : "Get More Apps", false, callbacks::onGetMoreApps);
+        getMoreCard = makeActionCard(isTamil ? "மேலும் செயலிகள் பெறு" : "Get More Apps", false, 1, callbacks::onGetMoreApps);
         getMoreCard.setId(View.generateViewId());
         LinearLayout.LayoutParams gmLp = new LinearLayout.LayoutParams(cardW, cardH);
         gmLp.setMarginStart(gap);
@@ -964,13 +1056,15 @@ final class HomeAppsOverlay {
         getMoreCard.setNextFocusLeftId(myAppsCard.getId());
         getMoreCard.setNextFocusRightId(getMoreCard.getId());
         getMoreCard.setNextFocusDownId(getMoreCard.getId());
+        actionExpander.clearFocus(false);
     }
 
-    private View makeActionCard(String label, boolean isMyApps, Runnable onClick) {
+    private View makeActionCard(String label, boolean isMyApps, int actionPos, Runnable onClick) {
         FrameLayout outer = new FrameLayout(activity);
         outer.setFocusable(true);
         outer.setClickable(true);
         outer.setClipChildren(false);
+        outer.setClipToPadding(false);
 
         GradientDrawable restBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -981,71 +1075,62 @@ final class HomeAppsOverlay {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF525252, 0xFF333333});
         focusBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
-        focusBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x2AFFFFFF);
+        focusBg.setStroke(0, 0);
 
+        FrameLayout surface = new FrameLayout(activity);
         TextView tv = new TextView(activity);
         tv.setText(label);
         tv.setTextColor(HomeTheme.GRAY_50);
-        tv.setTextSize(14f);
+        tv.setTextSize(11.8f);
         tv.setTypeface(theme.fontMedium);
         tv.setGravity(Gravity.CENTER);
         tv.setBackground(restBg);
-        outer.addView(tv, HomeTheme.matchParent());
+        surface.addView(tv, HomeTheme.matchParent());
+        outer.addView(surface, HomeTheme.matchParent());
 
-        View bevel = new View(activity);
-        int bp = theme.dp(3.4f);
-        bevel.setBackground(new HomeTheme.BevelFrameDrawable(
-                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d, 4.0f * theme.d));
-        bevel.setAlpha(0f);
-        FrameLayout.LayoutParams bLp = HomeTheme.matchParent();
-        bLp.setMargins(-bp, -bp, -bp, -bp);
-        outer.addView(bevel, bLp);
+        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
+        int outerW = actionExpander.outerW();
+        int outerH = actionExpander.outerH();
+        int expandTop = (outerH - actionExpander.tileH()) / 2;
+        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = actionExpander.createBevelDrawable(
+                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeExpandingStrip.BEVEL_DP * theme.d,
+                shadowPad);
+        View bevelView = new View(activity);
+        bevelView.setBackground(bevelDrawable);
+        bevelView.setAlpha(0f);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
+        bLp.leftMargin = -shadowPad;
+        bLp.topMargin = -expandTop - shadowPad;
+        outer.addView(bevelView, bLp);
+
+        actionExpander.add(outer, surface, bevelView, bevelDrawable);
 
         LinearInterpolator linear = new LinearInterpolator();
-        final float pressScale = ACTION_FOCUS_SCALE * 0.96f;
         outer.setOnFocusChangeListener((v, f) -> {
-            v.setPivotX(0f);
-            v.setPivotY(v.getHeight() * 0.5f);
-            bevel.animate().cancel();
-            bevel.animate().alpha(f ? 1f : 0f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
-                    .setInterpolator(HomeTheme.DECELERATE_1).start();
             tv.setBackground(f ? focusBg : restBg);
-            v.animate().cancel();
-            v.animate()
-                    .scaleX(f ? ACTION_FOCUS_SCALE : 1f)
-                    .scaleY(f ? ACTION_FOCUS_SCALE : 1f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
-                    .setInterpolator(HomeTheme.EASE).start();
-            v.setTranslationZ(f ? 18 * theme.d : 0f);
             if (f) {
+                boolean wasActionsFocused = actionsFocused;
+                boolean switchedAction = lastActionWasMyApps != isMyApps;
                 focusedStripTile = null;
                 focusedActionCard = v;
-                boolean animateMeta = actionsFocused && (lastActionWasMyApps != isMyApps);
+                boolean animateMeta = wasActionsFocused && switchedAction;
                 actionsFocused = true;
+                stripExpander.clearFocus(true);
+                actionExpander.setFocusedIndex(actionPos, true);
                 updateActionsMeta(isMyApps, animateMeta);
-                callbacks.onNavFocusSound();
+                // Play manual tick ONLY for horizontal My Apps <-> Get More Apps moves;
+                // vertical strip -> My Apps already plays NAVIGATION_DOWN via ViewRootImpl.
+                if (wasActionsFocused && switchedAction) {
+                    callbacks.onNavFocusSound();
+                }
                 actionSpring.animateTo(1f);
-                Runnable push = () -> {
-                    if (focusedActionCard != v) return;
-                    int idx = actionRow.indexOfChild(v);
-                    if (idx < 0) return;
-                    float leftShift = bp * ACTION_FOCUS_SCALE;
-                    float growPx = v.getWidth() * (ACTION_FOCUS_SCALE - 1f);
-                    float rightPush = leftShift + growPx + theme.dp(3.5f);
-                    for (int i = 0; i < actionRow.getChildCount(); i++) {
-                        float tx = i < idx ? 0f : (i == idx ? leftShift : rightPush);
-                        actionRow.getChildAt(i).animate().translationX(tx).setDuration(280)
-                                .setInterpolator(HomeTheme.AUTO_EXPAND_EASE).start();
-                    }
-                };
-                if (v.getWidth() > 0) push.run();
-                else v.post(push);
-                int ax = scrollActionsTo(v);
+                int ax = scrollActionsToIndex(actionPos);
                 moveSpotlightToAction(v, ax);
             } else {
                 v.post(() -> {
-                    if (!actionRow.hasFocus()) resetActionNeighbors();
+                    if (!actionRow.hasFocus()) actionExpander.clearFocus(true);
                 });
             }
         });
@@ -1053,12 +1138,11 @@ final class HomeAppsOverlay {
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     v.animate().cancel();
-                    v.animate().scaleX(pressScale).scaleY(pressScale)
+                    v.animate().scaleX(0.96f).scaleY(0.96f)
                             .setDuration(HomeSettingsPane.TILE_KEYDOWN_MS).setInterpolator(linear).start();
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                    float back = v.hasFocus() ? ACTION_FOCUS_SCALE : 1f;
                     v.animate().cancel();
-                    v.animate().scaleX(back).scaleY(back)
+                    v.animate().scaleX(1f).scaleY(1f)
                             .setDuration(HomeSettingsPane.TILE_KEYUP_MS).setInterpolator(HomeTheme.EASE).start();
                 }
             }
@@ -1095,6 +1179,65 @@ final class HomeAppsOverlay {
         }
     }
 
+    private android.graphics.Bitmap maskedArtBmp;
+    private android.graphics.Canvas maskedArtCanvas;
+    private android.graphics.Paint maskedArtPaint;
+    private android.graphics.Shader maskLeft;
+    private android.graphics.Shader maskTop;
+    private android.graphics.Shader maskBottom;
+
+    private android.graphics.Bitmap renderMaskedArt(Drawable src) {
+        if (src == null) return null;
+        final int w = 540;
+        final int h = 275;
+        if (maskedArtBmp == null || maskedArtBmp.isRecycled()) {
+            maskedArtBmp = android.graphics.Bitmap.createBitmap(
+                    w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            maskedArtCanvas = new android.graphics.Canvas(maskedArtBmp);
+            maskedArtPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            maskedArtPaint.setXfermode(new android.graphics.PorterDuffXfermode(
+                    android.graphics.PorterDuff.Mode.DST_IN));
+            maskLeft = new android.graphics.LinearGradient(
+                    0f, 0f, w * 0.44f, 0f,
+                    new int[]{0x00FFFFFF, 0x44FFFFFF, 0xCCFFFFFF, 0xFFFFFFFF},
+                    new float[]{0f, 0.25f, 0.65f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP);
+            maskTop = new android.graphics.LinearGradient(
+                    0f, 0f, 0f, 44f,
+                    new int[]{0x00FFFFFF, 0xFFFFFFFF},
+                    null, android.graphics.Shader.TileMode.CLAMP);
+            maskBottom = new android.graphics.LinearGradient(
+                    0f, h - 92f, 0f, h,
+                    new int[]{0xFFFFFFFF, 0x00FFFFFF},
+                    null, android.graphics.Shader.TileMode.CLAMP);
+        }
+        maskedArtCanvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+        int iw = src.getIntrinsicWidth();
+        int ih = src.getIntrinsicHeight();
+        int dl = 0, dt = 0, dr = w, db = h;
+        if (iw > 0 && ih > 0) {
+            float scale = Math.max(w / (float) iw, h / (float) ih);
+            int sw = Math.round(iw * scale);
+            int sh = Math.round(ih * scale);
+            dl = (w - sw) / 2;
+            dt = (h - sh) / 2;
+            dr = dl + sw;
+            db = dt + sh;
+        }
+        android.graphics.Rect oldBounds = new android.graphics.Rect(src.getBounds());
+        src.setBounds(dl, dt, dr, db);
+        src.draw(maskedArtCanvas);
+        src.setBounds(oldBounds);
+
+        maskedArtPaint.setShader(maskLeft);
+        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
+        maskedArtPaint.setShader(maskTop);
+        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
+        maskedArtPaint.setShader(maskBottom);
+        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
+        return maskedArtBmp;
+    }
+
     private void updateMiniDetails(AppAdapter adapter, int index, boolean animate) {
         if (index < 0 || index >= adapter.appCount()) return;
         if (index == lastAppIndex && animate) return;
@@ -1114,13 +1257,15 @@ final class HomeAppsOverlay {
             artPreview.animate().cancel();
             final Drawable finalArt = art;
             artPreview.animate().alpha(0f).setDuration(80).withEndAction(() -> {
-                artPreview.setImageDrawable(finalArt);
+                artPreview.setImageBitmap(renderMaskedArt(finalArt));
+                artPreview.invalidate();
                 artPreview.animate().alpha(0.92f).setDuration(200).setInterpolator(HomeTheme.EASE).start();
             }).start();
         } else {
             miniTitle.setText(label);
             miniTitle.setAlpha(1f);
-            artPreview.setImageDrawable(art);
+            artPreview.setImageBitmap(renderMaskedArt(art));
+            artPreview.invalidate();
             artPreview.setAlpha(0.92f);
         }
 
@@ -1148,26 +1293,16 @@ final class HomeAppsOverlay {
         out.animate().alpha(0f).setDuration(260).setInterpolator(new LinearInterpolator()).start();
     }
 
-    private int targetScrollFor(View card) {
-        // With GRID_END_SCROLL (2000dp) trailing padding, EVERY card — including the very last app —
-        // glides straight into the fixed 52dp anchor slot while focus stays stationary!
-        return Math.max(0, card.getLeft());
-    }
-
-    private int scrollStripTo(View card) {
-        int targetX = targetScrollFor(card);
+    private int scrollStripToIndex(int stripPos) {
+        int targetX = stripExpander.targetScrollForIndex(stripPos);
         targetStripScrollX = targetX;
         lastStripScrollX = targetX;
         stripScroller.scrollTo(targetX, true);
         return targetX;
     }
 
-    private int targetActionScrollFor(View card) {
-        return Math.max(0, card.getLeft());
-    }
-
-    private int scrollActionsTo(View card) {
-        return scrollActionsTo(targetActionScrollFor(card));
+    private int scrollActionsToIndex(int actionPos) {
+        return scrollActionsTo(actionExpander.targetScrollForIndex(actionPos));
     }
 
     private int scrollActionsTo(int targetX) {
@@ -1176,36 +1311,33 @@ final class HomeAppsOverlay {
         return targetX;
     }
 
-    private float[] actionSpotlightCenter(View card, int scrollX) {
-        float bp = theme.dp(3.4f) * ACTION_FOCUS_SCALE;
-        float finalW = card.getWidth() * ACTION_FOCUS_SCALE;
-        float cx = theme.dp(HomeTheme.SIDE_PAD_DP) + card.getLeft() - scrollX + bp + finalW * 0.5f;
+    private float[] actionSpotlightCenter() {
+        float anchorX = theme.dp(HomeTheme.SIDE_PAD_DP - HomeExpandingStrip.ANCHOR_SHIFT_DP);
+        float cx = anchorX + actionExpander.outerW() * 0.5f;
         float cy = contentCol.getTop() + contentCol.getTranslationY()
-                + actionScroll.getTop() + actionScroll.getPaddingTop()
-                + card.getTop() + card.getHeight() * 0.5f - theme.dp(16);
+                + actionScroll.getTop() + actionScroll.getTranslationY()
+                + actionExpander.outerH() * 0.5f;
         return new float[]{cx, cy};
     }
 
     private void syncSpotlightPosition() {
         if (focusedActionCard != null) {
-            float[] pt = actionSpotlightCenter(focusedActionCard, targetActionScrollX);
+            float[] pt = actionSpotlightCenter();
             spotlight.setTranslationX(pt[0] - spotlight.getWidth() * 0.5f);
             spotlight.setTranslationY(pt[1] - spotlight.getHeight() * 0.5f);
             return;
         }
         if (focusedStripTile == null) return;
-        float[] pt = stripSpotlightCenter(focusedStripTile, targetStripScrollX);
+        float[] pt = stripSpotlightCenter();
         spotlight.setTranslationX(pt[0] - spotlight.getWidth() * 0.5f);
         spotlight.setTranslationY(pt[1] - spotlight.getHeight() * 0.5f);
     }
 
-    private float[] stripSpotlightCenter(View card, int scrollX) {
-        float bp = theme.dp(3.4f);
-        float finalW = card.getWidth() * HomeAppGrid.STRIP_FOCUS_SCALE;
-        float cx = theme.dp(HomeTheme.SIDE_PAD_DP) + card.getLeft() - scrollX + bp + finalW * 0.5f;
+    private float[] stripSpotlightCenter() {
+        float anchorX = theme.dp(HomeTheme.SIDE_PAD_DP - HomeExpandingStrip.ANCHOR_SHIFT_DP);
+        float cx = anchorX + stripExpander.outerW() * 0.5f;
         float cy = contentCol.getTop() + contentCol.getTranslationY()
-                + hScroll.getTop() + hScroll.getPaddingTop()
-                + card.getTop() + card.getHeight() * 0.5f;
+                + hScroll.getTop() + stripExpander.outerH() * 0.5f;
         return new float[]{cx, cy};
     }
 
@@ -1214,9 +1346,7 @@ final class HomeAppsOverlay {
         targetActionScrollX = scrollX;
         Runnable place = () -> {
             if (focusedActionCard != card) return;
-            int resolvedScroll = targetActionScrollFor(card);
-            targetActionScrollX = resolvedScroll;
-            float[] pt = actionSpotlightCenter(card, resolvedScroll);
+            float[] pt = actionSpotlightCenter();
             float tx = pt[0] - spotlight.getWidth() * 0.5f;
             float ty = pt[1] - spotlight.getHeight() * 0.5f;
             spotlight.animate().cancel();
@@ -1229,7 +1359,7 @@ final class HomeAppsOverlay {
                         .setDuration(220).setInterpolator(HomeTheme.EASE).start();
             }
         };
-        if (card.getWidth() > 0 && actionScroll.getWidth() > 0) place.run();
+        if (actionScroll.getHeight() > 0) place.run();
         else card.post(place);
     }
 
@@ -1238,9 +1368,7 @@ final class HomeAppsOverlay {
         targetStripScrollX = scrollX;
         Runnable place = () -> {
             if (focusedStripTile != card) return;
-            int resolvedScroll = targetScrollFor(card);
-            targetStripScrollX = resolvedScroll;
-            float[] pt = stripSpotlightCenter(card, resolvedScroll);
+            float[] pt = stripSpotlightCenter();
             float tx = pt[0] - spotlight.getWidth() * 0.5f;
             float ty = pt[1] - spotlight.getHeight() * 0.5f;
             spotlight.animate().cancel();
@@ -1253,7 +1381,7 @@ final class HomeAppsOverlay {
                         .setDuration(220).setInterpolator(HomeTheme.EASE).start();
             }
         };
-        if (card.getWidth() > 0 && hScroll.getWidth() > 0) place.run();
+        if (hScroll.getHeight() > 0) place.run();
         else card.post(place);
     }
 

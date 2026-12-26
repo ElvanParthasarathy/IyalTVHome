@@ -176,6 +176,7 @@ final class HomeShell {
                 }
             }
             @Override public void onNavFocusSound() {
+                if (movingMode) return;
                 playNavSound(KeyEvent.KEYCODE_DPAD_RIGHT);
             }
         });
