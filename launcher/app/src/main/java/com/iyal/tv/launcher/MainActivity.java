@@ -2874,18 +2874,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         String deviceLabel = name == null || name.length() == 0 ? label : name + " \u00B7 " + label;
                         final String deviceId = device.getId();
                         int state = hdmiStateBogus ? -1 : tim.getInputState(deviceId);
-                        addInputRow(rows, popup, R.drawable.ic_input, deviceLabel, state, () -> openInput(deviceId));
+                        addInputRow(rows, popup, R.drawable.ic_tile_hdmi, deviceLabel, state, () -> openInput(deviceId));
                     }
                     continue;
                 }
                 // The name given in Settings > Inputs (e.g. "MacBook Pro") goes first, the port after it.
                 if (named) label = custom + " \u00B7 " + label;
                 final String id = info.getId();
+                boolean arc = id.toLowerCase(Locale.ROOT).contains("arc")
+                        || label.toUpperCase(Locale.ROOT).contains("ARC");
                 // Analog AV jacks have no hotplug detection, and some TVs report them as always connected
                 // (TCL Smart TV Pro G03 says "Connected" with nothing plugged in), so AV rows show no state.
                 int state = !hdmi || hdmiStateBogus ? -1 : tim.getInputState(id);
-                addInputRow(rows, popup, hdmi ? R.drawable.ic_input : R.drawable.ic_av, label, state,
-                        () -> openInput(id));
+                addInputRow(rows, popup,
+                        hdmi ? R.drawable.ic_tile_hdmi : arc ? R.drawable.ic_tile_arc : R.drawable.ic_av,
+                        label, state, () -> openInput(id));
             }
         }
         // Coocaa OS registers nothing with TvInputManager; com.skyworth.tv lists its sources instead.
@@ -3016,10 +3019,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
                 if (named) label = custom + " \u00B7 " + label;
                 final String id = info.getId();
+                boolean arc = id.toLowerCase(Locale.ROOT).contains("arc")
+                        || label.toUpperCase(Locale.ROOT).contains("ARC");
                 int state = !hdmi || hdmiStateBogus ? -1 : tim.getInputState(id);
-                int iconRes = hdmi ? R.drawable.ic_tile_hdmi : R.drawable.ic_av;
-                int accent = hdmi ? 0xFF1D4ED8 : 0xFF0E7490;
-                String category = hdmi ? "HDMI" : "AV";
+                int iconRes = hdmi ? R.drawable.ic_tile_hdmi : arc ? R.drawable.ic_tile_arc : R.drawable.ic_av;
+                int accent = (hdmi || arc) ? 0xFF1D4ED8 : 0xFF0E7490;
+                String category = hdmi ? "HDMI" : arc ? "HDMI ARC" : "AV";
                 out.add(new HomeInputsPane.InputEntry(
                         label, inputStateLabel(state),
                         iconRes, loadInputIcon(info), accent,
