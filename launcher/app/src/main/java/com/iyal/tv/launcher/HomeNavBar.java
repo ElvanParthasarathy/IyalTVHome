@@ -1,7 +1,9 @@
 package com.iyal.tv.launcher;
 
 import android.app.Activity;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -243,17 +245,21 @@ final class HomeNavBar {
             final int idx = i;
             FrameLayout card = HomeAppGrid.buildSharpBannerSurface(
                     activity, theme, adapter, idx, HomeTheme.PINNED_RADIUS_DP * theme.d);
+            if (Build.VERSION.SDK_INT >= 28) {
+                card.setOutlineSpotShadowColor(Color.TRANSPARENT);
+                card.setOutlineAmbientShadowColor(Color.TRANSPARENT);
+            }
             card.setFocusable(true);
             card.setClickable(true);
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
                 if (!f && v.isSelected()) return;
-                // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted above sibling More Apps / Settings.
+                // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted flat above More Apps / Settings.
                 v.animate().scaleX(f ? 4f / 3f : 1f).scaleY(f ? 4f / 3f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                         .setInterpolator(HomeTheme.EASE).start();
-                v.setTranslationZ(f ? 12f * theme.d : 0f);
-                v.setElevation(f ? 12f * theme.d : 0f);
+                v.setTranslationZ(f ? 2.5f * theme.d : 0f);
+                v.setElevation(0f);
                 if (f) {
                     pinnedRow.setTranslationZ(20f * theme.d);
                     hideLabelNow();
@@ -528,7 +534,8 @@ final class HomeNavBar {
         circle.setScaleX(BG_SCALE_REST);
         circle.setScaleY(BG_SCALE_REST);
         circle.setAlpha(0f);
-        circle.setElevation(2.5f * theme.d);
+        circle.setElevation(0f);
+        circle.setOutlineProvider(null);
         return circle;
     }
 
@@ -574,10 +581,9 @@ final class HomeNavBar {
         lp.setMarginEnd(theme.dp(HomeTheme.NAV_ITEM_SPACING_DP));
         wrap.setLayoutParams(lp);
 
-        // Stock Fire TV ProfilePickerIcon: 40dp rest -> 48dp focused (1.20x), no black ring.
+        // Stock Fire TV ProfilePickerIcon: 40dp rest -> 48dp focused (1.20x), flat with no black ring or shadow.
         profileImg = new ImageView(activity);
         profileImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        profileImg.setElevation(4f * theme.d);
         int avSize = theme.dp(48);
         profileImg.setScaleX(40f / 48f);
         profileImg.setScaleY(40f / 48f);
@@ -622,7 +628,6 @@ final class HomeNavBar {
         homeIcon = new ImageView(activity);
         homeIcon.setImageResource(R.drawable.ic_home_nav);
         homeIcon.setColorFilter(HomeTheme.GRAY_50);
-        homeIcon.setElevation(4f * theme.d);
         int iSize = theme.dp(ICON_BOX_DP);
         homeIcon.setScaleX(SCALE_UNFOCUSED);
         homeIcon.setScaleY(SCALE_UNFOCUSED);
@@ -658,7 +663,6 @@ final class HomeNavBar {
         ImageView icon = new ImageView(activity);
         icon.setImageResource(iconRes);
         icon.setColorFilter(HomeTheme.GRAY_300);
-        icon.setElevation(4f * theme.d);
         icon.setScaleX(SCALE_UNFOCUSED);
         icon.setScaleY(SCALE_UNFOCUSED);
         wrap.addView(icon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
@@ -701,7 +705,8 @@ final class HomeNavBar {
         moreAppsActive.setColor(HomeTheme.NAV_ICON_CIRCLE);
         moreAppsActive.setCornerRadius(theme.dp(HomeTheme.PINNED_RADIUS_DP));
         moreAppsPlate.setBackground(moreAppsRest);
-        moreAppsPlate.setElevation(2.5f * theme.d);
+        moreAppsPlate.setElevation(0f);
+        moreAppsPlate.setOutlineProvider(null);
         int pSize = theme.dp(RIGHT_PLATE_DP);
         moreAppsPlate.setScaleX(RIGHT_BG_SCALE_REST);
         moreAppsPlate.setScaleY(RIGHT_BG_SCALE_REST);
@@ -710,7 +715,6 @@ final class HomeNavBar {
         moreAppsIcon = new ImageView(activity);
         moreAppsIcon.setImageResource(R.drawable.ic_apps_nav);
         moreAppsIcon.setColorFilter(RIGHT_GLYPH_REST);
-        moreAppsIcon.setElevation(4f * theme.d);
         // ic_apps_nav fills 67% of its 42x42 viewport: 41dp * (40/48) * 0.67 = 22.9dp (stock: 23.0dp)
         int iSize = theme.dp(41);
         moreAppsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
@@ -761,7 +765,6 @@ final class HomeNavBar {
         settingsIcon = new ImageView(activity);
         settingsIcon.setImageResource(R.drawable.ic_settings_nav);
         settingsIcon.setColorFilter(RIGHT_GLYPH_REST);
-        settingsIcon.setElevation(4f * theme.d);
         // ic_settings_nav fills 68.75% of its 36x36 viewport: 44dp * (40/48) * 0.6875 = 25.2dp (stock: 25.0dp)
         int iSize = theme.dp(44);
         settingsIcon.setScaleX(RIGHT_ICON_UNFOCUSED);
