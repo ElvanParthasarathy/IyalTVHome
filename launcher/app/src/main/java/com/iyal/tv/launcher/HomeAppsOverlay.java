@@ -293,7 +293,7 @@ final class HomeAppsOverlay {
         leftPeekDim = new View(activity);
         leftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x55000000, 0x22000000, 0x00000000}));
+                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
         leftPeekDim.setAlpha(0f);
         leftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams lpdLp = new FrameLayout.LayoutParams(
@@ -334,7 +334,7 @@ final class HomeAppsOverlay {
         actionLeftPeekDim = new View(activity);
         actionLeftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x55000000, 0x22000000, 0x00000000}));
+                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
         actionLeftPeekDim.setAlpha(0f);
         actionLeftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams alpdLp = new FrameLayout.LayoutParams(
@@ -440,9 +440,9 @@ final class HomeAppsOverlay {
         // Cover the previous row's entire overhang. Fade only across the empty row gap.
         fullGridTopFade = new View(activity);
         GradientDrawable topMask = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF000000, 0x00000000});
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1A1A1A, 0x001A1A1A});
         android.graphics.drawable.LayerDrawable mask = new android.graphics.drawable.LayerDrawable(
-                new Drawable[]{new android.graphics.drawable.ColorDrawable(0xFF000000), topMask});
+                new Drawable[]{new android.graphics.drawable.ColorDrawable(0xFF1A1A1A), topMask});
         mask.setLayerInsetBottom(0, yagGap);
         mask.setLayerInsetTop(1, trayPad - yagGap);
         fullGridTopFade.setBackground(mask);
@@ -498,7 +498,7 @@ final class HomeAppsOverlay {
         View yagScrim = new View(activity);
         GradientDrawable scrimGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x00000000, 0x88000000, 0xE6000000, 0xF5000000});
+                new int[]{0x000A0A0A, 0x880D0D0D, 0xE60B0C0B, 0xF50B0C0B});
         yagScrim.setBackground(scrimGrad);
         yagScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         yagScrim.setTranslationZ(4f * theme.d);

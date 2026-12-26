@@ -32,7 +32,7 @@ import java.util.Random;
  */
 final class HomeTheme {
     // Palette (neutral charcoal matching live TV screen)
-    static final int BG_BASE = 0xFF000000;
+    static final int BG_BASE = 0xFF1A1A1A;
     static final int GRAY_50 = 0xFFF0F0F0;
     static final int GRAY_300 = 0xFF8F8F8F;
     static final int GRAY_500 = 0xFF5A5A5A;
