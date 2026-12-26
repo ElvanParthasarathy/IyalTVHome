@@ -53,7 +53,7 @@ final class HomeTheme {
     static final int SIDE_PAD_DP = 52;
     static final int NAV_ROW_H_DP = 55;
     static final int NAV_ITEM_SPACING_DP = 8;
-    static final int NAV_CIRCLE_DP = 32;
+    static final int NAV_CIRCLE_DP = 40;
     static final int DOCK_REST_Y_DP = 266;
     static final int DOCK_FLOAT_Y_DP = 22;
     static final int NAV_PILL_BOTTOM_DP = DOCK_FLOAT_Y_DP - 11 + 3 + NAV_ROW_H_DP;

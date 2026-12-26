@@ -27,7 +27,7 @@ final class HomeNavBar {
     private static final float SCALE_UNFOCUSED = 0.75f;
     private static final float SCALE_SELECTED_UNFOCUSED = 25f / 28f;
     private static final float SCALE_FOCUSED = 1.0f;
-    private static final float BG_SCALE_REST = 1.08f;
+    private static final float BG_SCALE_REST = 1.00f;
     private static final float BG_SCALE_FOCUS = 1.20f;
     private static final float RIGHT_BG_SCALE_REST = 1.00f;
     private static final float RIGHT_BG_SCALE_FOCUS = 1.20f;
@@ -112,7 +112,7 @@ final class HomeNavBar {
         pillBg.setBackgroundResource(R.drawable.home_dock_pill);
         pillBg.setAlpha(0f);
         FrameLayout.LayoutParams dpLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(HomeTheme.NAV_ROW_H_DP), Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(58), Gravity.TOP);
         dpLp.topMargin = theme.dp(3);
         dpLp.setMarginStart(theme.dp(HomeTheme.SIDE_PAD_DP - 8));
         dpLp.setMarginEnd(theme.dp(HomeTheme.SIDE_PAD_DP - 8));
@@ -122,8 +122,8 @@ final class HomeNavBar {
         spotlight.setBackground(new HomeTheme.OverheadGlowDrawable(theme.d));
         spotlight.setAlpha(0f);
         FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(
-                theme.dp(168), theme.dp(HomeTheme.NAV_ROW_H_DP), Gravity.TOP | Gravity.START);
-        spLp.topMargin = theme.dp(3);
+                theme.dp(168), theme.dp(58), Gravity.TOP | Gravity.START);
+        spLp.topMargin = theme.dp(2);
         root.addView(spotlight, spLp);
 
         bar = new LinearLayout(activity);
@@ -132,9 +132,10 @@ final class HomeNavBar {
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
         bar.setPadding(theme.dp(HomeTheme.SIDE_PAD_DP), 0, theme.dp(HomeTheme.SIDE_PAD_DP), 0);
+        // Centered at 32dp inside root (matches stock 5dp torch beam above focused 54dp pinned app).
         FrameLayout.LayoutParams dbLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(HomeTheme.NAV_ROW_H_DP), Gravity.TOP);
-        dbLp.topMargin = theme.dp(3);
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(52), Gravity.TOP);
+        dbLp.topMargin = theme.dp(6);
         root.addView(bar, dbLp);
 
         profileBtn = makeProfileButton();
@@ -183,7 +184,7 @@ final class HomeNavBar {
         navLabel.setSingleLine(true);
         FrameLayout.LayoutParams hlLp = new FrameLayout.LayoutParams(
                 theme.dp(150), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        hlLp.topMargin = theme.dp(HomeTheme.NAV_ROW_H_DP + 1);
+        hlLp.topMargin = theme.dp(63);
         root.addView(navLabel, hlLp);
         activeLabelTarget = homeBtn;
     }
@@ -362,9 +363,8 @@ final class HomeNavBar {
             spotlight.animate().alpha(alpha).setDuration(animate ? 100 : 0)
                     .setInterpolator(HomeTheme.EASE).start();
         } else {
-            spotlight.setTranslationX(endX - dir * theme.dp(30));
-            spotlight.setAlpha(alpha);
-            spotlight.animate().translationX(endX).setDuration(100)
+            // Slide smoothly from current position with no artificial 30dp overshoot/lag.
+            spotlight.animate().translationX(endX).alpha(alpha).setDuration(100)
                     .setInterpolator(HomeTheme.EASE).start();
         }
         lastSpotlightTarget = target;
@@ -372,6 +372,7 @@ final class HomeNavBar {
 
     void updateHomeVisual(boolean focused, float floatTarget) {
         homeSelected = focused || (activeLabelTarget == homeBtn && floatTarget > 0.25f);
+        if (homeBtn != null) homeBtn.setTranslationZ(focused ? 16f * theme.d : 0f);
         animateCircle(homeBgCircle, focused);
         animateIconScale(homeIcon, focused, homeSelected);
         homeIcon.setColorFilter(focused ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
@@ -560,19 +561,19 @@ final class HomeNavBar {
         lp.setMarginEnd(theme.dp(HomeTheme.NAV_ITEM_SPACING_DP));
         wrap.setLayoutParams(lp);
 
-        // Stock Fire TV profile avatar sits directly in the torch spotlight with no black ring.
+        // Stock Fire TV ProfilePickerIcon: 40dp rest -> 48dp focused (1.20x), no black ring.
         profileImg = new ImageView(activity);
         profileImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
         profileImg.setElevation(4f * theme.d);
         int avSize = theme.dp(48);
-        profileImg.setScaleX(36f / 48f);
-        profileImg.setScaleY(36f / 48f);
+        profileImg.setScaleX(40f / 48f);
+        profileImg.setScaleY(40f / 48f);
         wrap.addView(profileImg, new FrameLayout.LayoutParams(avSize, avSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
             v.setTranslationZ(f ? 16f * theme.d : 0f);
             profileImg.animate().cancel();
-            profileImg.animate().scaleX(f ? 1.0f : 36f / 48f).scaleY(f ? 1.0f : 36f / 48f)
+            profileImg.animate().scaleX(f ? 1.0f : 40f / 48f).scaleY(f ? 1.0f : 40f / 48f)
                     .setStartDelay(f ? DELAY_MS : 0L)
                     .setDuration(f ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                     .setInterpolator(f ? HomeTheme.DECELERATE_1 : LINEAR).start();
@@ -651,6 +652,7 @@ final class HomeNavBar {
         wrap.addView(icon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
+            v.setTranslationZ(f ? 16f * theme.d : 0f);
             animateCircle(bgCircle, f);
             animateIconScale(icon, f, false);
             icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
