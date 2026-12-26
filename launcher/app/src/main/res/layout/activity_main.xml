@@ -340,14 +340,6 @@
                     android:nextFocusDown="@+id/grid" />
 
                 <TextView
-                    android:id="@+id/btnLibraryTop"
-                    style="@style/TopIconButton"
-                    android:visibility="gone"
-                    android:contentDescription="@string/app_library"
-                    android:drawableStart="@drawable/ic_apps"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopIconButton"
                     android:text="@string/settings"

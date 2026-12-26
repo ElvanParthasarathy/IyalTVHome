@@ -882,7 +882,7 @@ final class HomeAppsOverlay {
             tray.setPadding(trayPad, trayPad, trayPad, trayPad);
             GradientDrawable trayBg = new GradientDrawable();
             trayBg.setColor(HomeTheme.GRAY_700);
-            trayBg.setCornerRadius(4.5f * theme.d);
+            trayBg.setCornerRadius(12.0f * theme.d);
             tray.setBackground(trayBg);
             fullGridTrayHost.addView(tray, HomeTheme.matchParent());
 
@@ -993,7 +993,7 @@ final class HomeAppsOverlay {
         int outerH = stripExpander.outerH();
         int expandTop = (outerH - stripExpander.tileH()) / 2;
         HomeExpandingStrip.LiveBevelDrawable bevelDrawable = stripExpander.createBevelDrawable(
-                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
                 HomeExpandingStrip.BEVEL_DP * theme.d,
                 shadowPad);
         View bevelView = new View(activity);
@@ -1126,7 +1126,7 @@ final class HomeAppsOverlay {
         int outerH = actionExpander.outerH();
         int expandTop = (outerH - actionExpander.tileH()) / 2;
         HomeExpandingStrip.LiveBevelDrawable bevelDrawable = actionExpander.createBevelDrawable(
-                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
                 HomeExpandingStrip.BEVEL_DP * theme.d,
                 shadowPad);
         View bevelView = new View(activity);

@@ -162,6 +162,7 @@
     <string name="language_english" translatable="false">English</string>
     <string name="language_tamil" translatable="false">தமிழ்</string>
     <string name="settings_system">System settings</string>
+    <string name="settings_device">My device</string>
     <string name="settings_tv">TV settings</string>
     <string name="audio_output">Sound output</string>
     <string name="audio_tv_speaker">TV speaker</string>

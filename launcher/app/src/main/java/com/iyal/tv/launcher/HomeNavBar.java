@@ -696,10 +696,10 @@ final class HomeNavBar {
         moreAppsPlate = new View(activity);
         moreAppsRest = new GradientDrawable();
         moreAppsRest.setColor(RIGHT_FILL_REST);
-        moreAppsRest.setCornerRadius(theme.dp(2f));
+        moreAppsRest.setCornerRadius(theme.dp(HomeTheme.PINNED_RADIUS_DP));
         moreAppsActive = new GradientDrawable();
         moreAppsActive.setColor(HomeTheme.NAV_ICON_CIRCLE);
-        moreAppsActive.setCornerRadius(theme.dp(2f));
+        moreAppsActive.setCornerRadius(theme.dp(HomeTheme.PINNED_RADIUS_DP));
         moreAppsPlate.setBackground(moreAppsRest);
         moreAppsPlate.setElevation(2.5f * theme.d);
         int pSize = theme.dp(RIGHT_PLATE_DP);

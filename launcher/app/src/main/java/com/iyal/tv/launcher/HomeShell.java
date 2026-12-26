@@ -38,7 +38,6 @@ final class HomeShell {
         boolean hasInputs();
         void onInputs();
         java.util.List<HomeInputsPane.InputEntry> listInputs();
-        void onAppsLibrary();
         void onGetMoreApps();
         void onSettingsSubpage(int page);
         void onSystemAction(String settingsAction);
@@ -126,7 +125,6 @@ final class HomeShell {
         settingsPane = new HomeSettingsPane(activity, theme, new HomeSettingsPane.Callbacks() {
             @Override public void onSystemAction(String settingsAction) { actions.onSystemAction(settingsAction); }
             @Override public void onSettingsSubpage(int page) { actions.onSettingsSubpage(page); }
-            @Override public void onLibrary() { actions.onAppsLibrary(); }
             @Override public void onTileFocused() {
                 if (mode == Mode.SETTINGS) {
                     spring.animateTo(1f);

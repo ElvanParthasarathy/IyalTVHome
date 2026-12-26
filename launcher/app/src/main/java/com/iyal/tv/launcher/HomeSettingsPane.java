@@ -37,7 +37,6 @@ final class HomeSettingsPane {
     interface Callbacks {
         void onSystemAction(String settingsAction);
         void onSettingsSubpage(int page);
-        void onLibrary();
         void onTileFocused();
     }
 
@@ -118,8 +117,8 @@ final class HomeSettingsPane {
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)},
                 {R.drawable.ic_tile_about, activity.getString(R.string.about_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)},
-                {R.drawable.ic_tile_prefs, activity.getString(R.string.app_library),
-                        (Runnable) callbacks::onLibrary}
+                {R.drawable.ic_tile_device, activity.getString(R.string.settings_device),
+                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_DEVICE_INFO_SETTINGS)}
         };
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);

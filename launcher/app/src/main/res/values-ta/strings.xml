@@ -135,6 +135,7 @@
     <string name="tile_open">திற</string>
     <string name="tile_uninstall">நீக்கு</string>
     <string name="settings_system">முறைமை அமைப்புகள்</string>
+    <string name="settings_device">எனது சாதனம்</string>
     <string name="settings_tv">தொலைக்காட்சி அமைப்புகள்</string>
     <string name="arrange_apps">செயலிகள் வரிசை</string>
     <string name="done">முடிந்தது</string>
