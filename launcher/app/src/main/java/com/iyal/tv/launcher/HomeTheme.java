@@ -210,12 +210,11 @@ final class HomeTheme {
             // Keep the hero backdrop visibly alive all the way down to fadeEndY so it meets
             // the navbar overhead spotlight glow with ZERO dead black gap (matching Fire TV).
             bottomFade = new LinearGradient(
-                    0, fadeEndY * 0.62f, 0, fadeEndY,
+                    0, fadeEndY * 0.44f, 0, fadeEndY,
                     new int[]{
                             bg & 0x00FFFFFF,
-                            (0x14 << 24) | (bg & 0x00FFFFFF),
-                            (0x33 << 24) | (bg & 0x00FFFFFF)},
-                    new float[]{0f, 0.60f, 1f},
+                            (0x74 << 24) | (bg & 0x00FFFFFF), bg},
+                    new float[]{0f, 0.54f, 1f},
                     Shader.TileMode.CLAMP);
         }
 

@@ -37,7 +37,7 @@ final class HomeSettingsPane {
     interface Callbacks {
         void onSystemAction(String settingsAction);
         void onSettingsSubpage(int page);
-        void onAllSettings();
+        void onLibrary();
         void onTileFocused();
     }
 
@@ -118,8 +118,8 @@ final class HomeSettingsPane {
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)},
                 {R.drawable.ic_tile_about, activity.getString(R.string.about_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)},
-                {R.drawable.ic_tile_prefs, isTamil ? "அனைத்து அமைப்புகள்" : "All Settings",
-                        (Runnable) callbacks::onAllSettings}
+                {R.drawable.ic_tile_prefs, activity.getString(R.string.app_library),
+                        (Runnable) callbacks::onLibrary}
         };
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
@@ -211,8 +211,8 @@ final class HomeSettingsPane {
 
         LinearLayout inner = new LinearLayout(activity);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setGravity(Gravity.CENTER);
-        inner.setPadding(theme.dp(10), theme.dp(compact ? 12 : 20), theme.dp(10), theme.dp(compact ? 8 : 8));
+        inner.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        inner.setPadding(theme.dp(10), theme.dp(compact ? 12 : 24), theme.dp(10), theme.dp(8));
 
         GradientDrawable restBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -237,7 +237,11 @@ final class HomeSettingsPane {
         TextView tv = new TextView(activity);
         tv.setText(label);
         tv.setTextColor(HomeTheme.PROFILE_TEXT_UNFOCUSED);
-        tv.setTextSize(compact ? 13f : 14f);
+        tv.setTextSize(compact ? 13f : 15f);
+        tv.setMaxLines(2);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setAutoSizeTextTypeUniformWithConfiguration(11, compact ? 13 : 15, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
         tv.setTypeface(theme.fontMedium);
         tv.setGravity(Gravity.CENTER);
         tv.setLineSpacing(0, 1.1f);

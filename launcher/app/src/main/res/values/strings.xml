@@ -270,4 +270,13 @@
     <string name="profile_current">Current</string>
     <string name="profile_apps">Apps shown</string>
     <string name="remap_starting">Starting the button helper, try again in a moment</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_play">Open Google Play</string>
+    <string name="update_install">Install v%1$s</string>
+    <string name="update_no_file">No APK available for v%1$s</string>
+    <string name="update_hint">Check for a new version of Iyal TV Home.</string>
+    <string name="about_hint">View the app version, developer and legal information.</string>
+    <string name="language_hint">Choose the language used on the Home screen.</string>
+    <string name="profiles_hint">Switch profiles or manage who uses this TV.</string>
+    <string name="audio_hint">Choose where to play TV audio.</string>
 </resources>

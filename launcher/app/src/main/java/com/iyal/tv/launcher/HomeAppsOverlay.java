@@ -1215,59 +1215,62 @@ final class HomeAppsOverlay {
     private android.graphics.Bitmap maskedArtBmp;
     private android.graphics.Canvas maskedArtCanvas;
     private android.graphics.Paint maskedArtPaint;
-    private android.graphics.Shader maskLeft;
-    private android.graphics.Shader maskTop;
-    private android.graphics.Shader maskBottom;
+    private android.graphics.Shader previewMask, verticalMask;
+    private final android.graphics.Paint previewPaint = new android.graphics.Paint(
+            android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.DITHER_FLAG);
+    private final android.graphics.Rect previewBounds = new android.graphics.Rect();
+    private final android.graphics.Rect savedBounds = new android.graphics.Rect();
 
     private android.graphics.Bitmap renderMaskedArt(Drawable src) {
         if (src == null) return null;
-        final int w = 540;
-        final int h = 275;
+        final int w = 540, h = 275;
         if (maskedArtBmp == null || maskedArtBmp.isRecycled()) {
-            maskedArtBmp = android.graphics.Bitmap.createBitmap(
-                    w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            maskedArtBmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
             maskedArtCanvas = new android.graphics.Canvas(maskedArtBmp);
-            maskedArtPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            maskedArtPaint = new android.graphics.Paint(android.graphics.Paint.DITHER_FLAG);
             maskedArtPaint.setXfermode(new android.graphics.PorterDuffXfermode(
                     android.graphics.PorterDuff.Mode.DST_IN));
-            maskLeft = new android.graphics.LinearGradient(
-                    50f, 0f, 240f, 0f,
-                    new int[]{0x00FFFFFF, 0xFFFFFFFF}, null,
-                    android.graphics.Shader.TileMode.CLAMP);
-            maskTop = new android.graphics.LinearGradient(
-                    0f, 0f, 0f, 24f,
-                    new int[]{0x00FFFFFF, 0xFFFFFFFF},
-                    null, android.graphics.Shader.TileMode.CLAMP);
-            maskBottom = new android.graphics.LinearGradient(
-                    0f, 132f, 0f, h,
-                    new int[]{0xFFFFFFFF, 0x00FFFFFF},
-                    null, android.graphics.Shader.TileMode.CLAMP);
+            android.graphics.RadialGradient glow = new android.graphics.RadialGradient(
+                    0, 0, 1, new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xECFFFFFF, 0x64FFFFFF, 0x00FFFFFF},
+                    new float[]{0f, .43f, .61f, .82f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+            android.graphics.Matrix transform = new android.graphics.Matrix();
+            transform.setScale(322, 166);
+            transform.postTranslate(323, 121);
+            glow.setLocalMatrix(transform);
+            previewMask = glow;
+            verticalMask = new android.graphics.LinearGradient(0, 0, 0, h,
+                new int[]{0, Color.WHITE, Color.WHITE, 0},
+                new float[]{0, .16f, .65f, 1}, android.graphics.Shader.TileMode.CLAMP);
         }
-        maskedArtCanvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-        int iw = src.getIntrinsicWidth();
-        int ih = src.getIntrinsicHeight();
-        int dl = 0, dt = 0, dr = w, db = h;
-        if (iw > 0 && ih > 0) {
-            float scale = Math.max(w / (float) iw, h / (float) ih);
-            int sw = Math.round(iw * scale);
-            int sh = Math.round(ih * scale);
-            dl = (w - sw) / 2;
-            dt = (h - sh) / 2;
-            dr = dl + sw;
-            db = dt + sh;
-        }
-        android.graphics.Rect oldBounds = new android.graphics.Rect(src.getBounds());
-        src.setBounds(dl, dt, dr, db);
+        // Extend only the outermost pixels into the halo. Keep the complete logo in
+        // the opaque centre, even on a white banner with type right at the edges.
+        int iw = src.getIntrinsicWidth(), ih = src.getIntrinsicHeight();
+        float aspect = iw > 0 && ih > 0 ? iw / (float) ih : 16f / 9f;
+        int halfW = Math.min(138, Math.round(78 * aspect));
+        int halfH = Math.max(1, Math.round(halfW / aspect));
+        previewBounds.set(323 - halfW, 121 - halfH, 323 + halfW, 121 + halfH);
+        maskedArtCanvas.drawColor(HomeTheme.BG_BASE);
+        savedBounds.set(src.getBounds());
+        src.setBounds(previewBounds);
         src.draw(maskedArtCanvas);
-        src.setBounds(oldBounds);
-
-        maskedArtPaint.setShader(maskLeft);
-        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
-        maskedArtPaint.setShader(maskTop);
-        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
-        maskedArtPaint.setShader(maskBottom);
-        maskedArtCanvas.drawRect(0f, 0f, w, h, maskedArtPaint);
+        src.setBounds(savedBounds);
+        // Clamp the artwork perimeter in-place using disjoint source and destination strips.
+        int l = previewBounds.left, t = previewBounds.top, r = previewBounds.right, b = previewBounds.bottom;
+        extendEdge(l, t, l+1, b, 0, t, l, b);
+        extendEdge(r-1, t, r, b, r, t, w, b);
+        extendEdge(0, t, w, t+1, 0, 0, w, t);
+        extendEdge(0, b-1, w, b, 0, b, w, h);
+        maskedArtPaint.setShader(previewMask);
+        maskedArtCanvas.drawRect(0, 0, w, h, maskedArtPaint);
+        maskedArtPaint.setShader(verticalMask);
+        maskedArtCanvas.drawRect(0, 0, w, h, maskedArtPaint);
         return maskedArtBmp;
+    }
+
+    private void extendEdge(int x, int y, int right, int bottom, int l, int t, int r, int b) {
+        savedBounds.set(x, y, right, bottom);
+        previewBounds.set(l, t, r, b);
+        maskedArtCanvas.drawBitmap(maskedArtBmp, savedBounds, previewBounds, previewPaint);
     }
 
     private void updateMiniDetails(AppAdapter adapter, int index, boolean animate) {
@@ -1276,7 +1279,7 @@ final class HomeAppsOverlay {
         lastAppIndex = index;
 
         String label = adapter.labelAt(index);
-        Drawable art = adapter.homeBannerAt(theme, index);
+        Drawable art = adapter.homeBannerAt(index);
 
         miniTitle.animate().cancel();
         artPreview.animate().cancel();

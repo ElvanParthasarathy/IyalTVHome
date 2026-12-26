@@ -57,13 +57,13 @@ final class HomeHeroView {
         clock.setFormat12Hour("h:mm a");
         clock.setFormat24Hour("HH:mm");
         clock.setTextColor(0xE6FFFFFF);
-        clock.setTextSize(21.5f);
+        clock.setTextSize(19f);
         clock.setTypeface(theme.fontMedium);
         TextClock date = new TextClock(activity);
         date.setFormat12Hour("  ·  EEE, d MMM");
         date.setFormat24Hour("  ·  EEE, d MMM");
         date.setTextColor(0xB3FFFFFF);
-        date.setTextSize(17f);
+        date.setTextSize(15f);
         date.setTypeface(theme.fontRegular);
         clockBox.addView(clock);
         clockBox.addView(date);
@@ -76,7 +76,7 @@ final class HomeHeroView {
 
         title = new TextView(activity);
         title.setTextColor(0xFFF5F5F7);
-        title.setTextSize(38f);
+        title.setTextSize(34f);
         title.setTypeface(theme.fontBold);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -85,7 +85,7 @@ final class HomeHeroView {
                 theme.dp(580), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
         htLp.setMarginStart(sidePad);
-        htLp.topMargin = theme.dp(156);
+        htLp.topMargin = theme.dp(162);
         root.addView(title, htLp);
 
         indicator = new CarouselIndicatorView(activity, theme.d);

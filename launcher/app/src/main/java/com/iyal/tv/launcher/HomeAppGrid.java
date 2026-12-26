@@ -490,7 +490,8 @@ final class HomeAppGrid {
         });
 
         ImageView iv = new ImageView(activity);
-        iv.setImageDrawable(adapter.homeBannerAt(theme, appIndex));
+        iv.setImageDrawable(adapter.homeBannerAt(appIndex));
+        iv.setContentDescription(adapter.labelAt(appIndex));
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         card.addView(iv, HomeTheme.matchParent());
         return card;

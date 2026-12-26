@@ -247,4 +247,13 @@
     <string name="profile_current">தற்போதையது</string>
     <string name="profile_apps">காட்டும் செயலிகள்</string>
     <string name="remap_starting">உதவி தொடங்குகிறது, சிறிது நேரம் கழித்து மீண்டும் முயலவும்</string>
+    <string name="update_check">புதுப்பிப்பைச் சரிபார்</string>
+    <string name="update_play">Google Play திற</string>
+    <string name="update_install">v%1$s நிறுவு</string>
+    <string name="update_no_file">v%1$s நிறுவல் கோப்பு இல்லை</string>
+    <string name="update_hint">இயல் டிவி முகப்பின் புதிய பதிப்பைச் சரிபாருங்கள்.</string>
+    <string name="about_hint">செயலியின் பதிப்பு, உருவாக்கியவர் மற்றும் சட்டத் தகவல்கள்.</string>
+    <string name="language_hint">முகப்பில் காட்டப்படும் மொழியைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="profiles_hint">பயனரை மாற்றவும் அல்லது பயனர் கணக்குகளை நிர்வகிக்கவும்.</string>
+    <string name="audio_hint">ஒலியை இயக்க வேண்டிய சாதனத்தைத் தேர்ந்தெடுக்கவும்.</string>
 </resources>

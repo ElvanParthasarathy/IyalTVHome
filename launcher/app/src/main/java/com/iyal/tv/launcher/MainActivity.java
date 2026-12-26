@@ -678,7 +678,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 @Override public List<HomeInputsPane.InputEntry> listInputs() { return buildHomeInputEntries(); }
                 @Override public void onAppsLibrary() { panelOpener = getCurrentFocus(); onLibraryRequested(); libraryFromTopBar = true; }
                 @Override public void onGetMoreApps() { openPlayStore(); }
-                @Override public void onLauncherSettings() { panelOpener = getCurrentFocus(); showSettingsPanel(0, false, false); }
                 @Override public void onSettingsSubpage(int page) {
                     panelOpener = getCurrentFocus();
                     openSettingsSubpage(page);
@@ -3109,6 +3108,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         private boolean closing;
         /** Back (the window dismisses itself on it) goes up one level instead of closing, while this is set. */
         Runnable backHandler;
+        CharSequence directTitle;
         /** The panel stays open while another app is in front (see onPause), as the Settings panel does. */
         boolean keepWhenLeaving;
 
@@ -3127,6 +3127,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         @Override
         public void dismiss() {
+            if (directTitle != null && directTitle.toString().contentEquals(
+                    ((TextView) panel.findViewById(R.id.panelTitle)).getText())) {
+                close();
+                return;
+            }
             if (backHandler != null) {
                 backHandler.run();
                 return;
@@ -3154,7 +3159,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** A full-height panel on the right edge of the screen (Google TV's side panel), dismissed by Back. */
     private PopupWindow sidePopup(View panel) {
-        final SidePopup popup = new SidePopup(panel, (int) (360 * density), ViewGroup.LayoutParams.MATCH_PARENT);
+        final SidePopup popup = new SidePopup(panel, panel instanceof LauncherSettingsPanel
+                ? ViewGroup.LayoutParams.MATCH_PARENT : (int) (360 * density), ViewGroup.LayoutParams.MATCH_PARENT);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
         popup.setOutsideTouchable(true);
         popup.setAnimationStyle(0);
@@ -3203,7 +3209,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void slideIn(PopupWindow popup, View panel) {
         boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
-        panel.setTranslationX((rtl ? -1 : 1) * 360 * density);
+        panel.setTranslationX((rtl ? -1 : 1) * (panel instanceof LauncherSettingsPanel ? 64 : 360) * density);
         panel.setAlpha(Motion.lowEnd ? 1f : 0f);
         popup.showAtLocation(root, (rtl ? Gravity.START : Gravity.END) | Gravity.TOP, 0, 0);
         panel.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
@@ -3404,8 +3410,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             return true;
         });
+        LauncherSettingsPanel settings = popup.getContentView() instanceof LauncherSettingsPanel
+                ? (LauncherSettingsPanel) popup.getContentView() : null;
+        if (settings != null) settings.styleRow(row);
         row.setOnFocusChangeListener((v, focused) -> {
-            if (focused) moveHighlight(rows, v);
+            if (focused) {
+                if (settings != null) settings.focusRow(v);
+                else moveHighlight(rows, v);
+            }
             // A name too long for the panel scrolls once the row has been focused for a moment, then stops, like the
             // stock launcher's titles; off the row it is cut with an ellipsis again.
             marquee((TextView) v.findViewById(R.id.title), focused);
@@ -3547,8 +3559,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** profilesPage: opens on the Manage profiles page (coming back from the profile editor), Back from it to the list. */
     private void showSettingsPanel(int focusRow, boolean audioPage, boolean profilesPage) {
         audioPage &= audioOutput != null && audioOutput.available();
-        View panel = inflateSidePanel(getString(profilesPage ? R.string.profile_manage_title
-                : audioPage ? R.string.audio_output : R.string.settings));
+        View panel = new LauncherSettingsPanel(this, getString(profilesPage ? R.string.profile_manage_title
+                : audioPage ? R.string.audio_output : R.string.settings), animations && !reducedMotion);
         PopupWindow popup = sidePopup(panel);
         if (profilesPage) {
             pageReturnIndex = focusRow;
@@ -3585,7 +3597,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 showSettingsPanel(0, false, false);
                 return;
         }
-        View panel = inflateSidePanel(title);
+        View panel = new LauncherSettingsPanel(this, title, animations && !reducedMotion);
         PopupWindow popup = sidePopup(panel);
         pageReturnIndex = -1;
         switch (page) {
@@ -3597,7 +3609,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             case HomeShell.SUB_ABOUT:    fillAboutRows(panel, popup); break;
         }
         // Back from a direct sub-page closes the panel right back to the Fire TV card that opened it.
-        ((SidePopup) popup).backHandler = () -> closePopup(popup);
+        ((SidePopup) popup).directTitle = title;
         slideIn(popup, panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
         if (rows.getChildCount() > 0) rows.getChildAt(0).requestFocus();
@@ -3665,7 +3677,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             reopenDelayMs = 0;
             reopenNeedsFocus = false;
             openSliding(systemIntent(Settings.ACTION_SETTINGS));
-        }).getLayoutParams().height = (int) (56 * density);
+        }).getLayoutParams().height = Math.round(64 * density);
         final Intent tvSettings = tvSettingsIntent();
         if (tvSettings != null) addMenuRow(rows, popup, R.drawable.ic_menu_tv, getString(R.string.settings_tv), () -> {
             reopenSettingsRow = 1;
@@ -3674,7 +3686,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             reopenNeedsFocus = true;
             reopenLaunchedAt = android.os.SystemClock.uptimeMillis();
             openSliding(tvSettings);
-        }).getLayoutParams().height = (int) (56 * density);
+        }).getLayoutParams().height = Math.round(64 * density);
         // Audio output: only on a TV with Bluetooth and a paired audio device.
         if (audioOutput != null && audioOutput.available()) {
             AudioOutput.Sink now = audioOutput.active();
@@ -3686,7 +3698,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         swapPanelContent(panel, getString(R.string.audio_output), true, () -> fillAudioRows(panel, popup));
                     }, false);
             self[0] = audioRow;
-            audioRow.getLayoutParams().height = (int) (56 * density);
+            audioRow.getLayoutParams().height = Math.round(64 * density);
             TextView status = audioRow.findViewById(R.id.status);
             fitTv(status, now == null ? getString(R.string.audio_tv_speaker) : now.name);
             status.setVisibility(View.VISIBLE);
@@ -3697,13 +3709,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             markReturnRow(rows, selfRemap[0]);
             swapPanelContent(panel, getString(R.string.remap_title), true, () -> fillRemapRows(panel, popup));
         }, false);
-        selfRemap[0].getLayoutParams().height = (int) (56 * density);
+        selfRemap[0].getLayoutParams().height = Math.round(64 * density);
         final View[] selfProfile = new View[1];
         selfProfile[0] = addMenuRow(rows, popup, R.drawable.ic_menu_person, getString(R.string.profile_title), () -> {
             markReturnRow(rows, selfProfile[0]);
             swapPanelContent(panel, getString(R.string.profile_manage_title), true, () -> fillProfileRows(panel, popup));
         }, false);
-        selfProfile[0].getLayoutParams().height = (int) (56 * density);
+        selfProfile[0].getLayoutParams().height = Math.round(64 * density);
         profilesRowIndex = rows.indexOfChild(selfProfile[0]);
         // The Profiles row wears the picture of the person in use, not a generic icon.
         Profiles.Profile inUse = Profiles.active(this);
@@ -3722,15 +3734,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     swapPanelContent(panel, getString(R.string.language_label), true, () -> fillLanguageRows(panel, popup));
                 }, false);
         selfLang[0] = languageRow;
-        languageRow.getLayoutParams().height = (int) (56 * density);
+        languageRow.getLayoutParams().height = Math.round(64 * density);
         final View[] selfAbout = new View[1];
         selfAbout[0] = addMenuRow(rows, popup, R.drawable.ic_menu_info, getString(R.string.about_title), () -> {
             markReturnRow(rows, selfAbout[0]);
             aboutSettingsIndex = rows.indexOfChild(selfAbout[0]);
-            aboutSettingsScrollY = panelScrollY(panel);
             swapPanelContent(panel, getString(R.string.about_title), true, () -> fillAboutRows(panel, popup));
         }, false);
-        selfAbout[0].getLayoutParams().height = (int) (56 * density);
+        selfAbout[0].getLayoutParams().height = Math.round(64 * density);
     }
 
     /** Coming back from a list, the focus returns to the row that opened it, not to the top of the list. */
@@ -3765,7 +3776,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The remapper page: the buttons that have a job, a way to add one, and the permission it needs. */
     private void fillRemapRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         if (pageReturnIndex >= 0) remapSettingsIndex = pageReturnIndex;
         ((SidePopup) popup).backHandler = () -> backToSettings(panel, popup);
         if (!RemapService.isEnabled(this)) {
@@ -3846,7 +3857,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** What one button does: the choices, with a tick on the current one. */
     private void fillRemapChooser(View panel, PopupWindow popup, int code, int scan) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         ((SidePopup) popup).backHandler = () -> backToRemap(panel, popup);
         ButtonMap.Entry cur = ButtonMap.find(this, code, scan);
         String now = cur == null ? "" : cur.action;
@@ -3906,7 +3917,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** One group of jobs (media and volume, or the settings pages): the choices, with a tick on the current one. */
     private void fillRemapGroup(View panel, PopupWindow popup, int code, int scan, String action, String[] ids, int[] labels) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = -1;
             swapPanelContent(panel, ButtonMap.keyName(code, scan), false, () -> fillRemapChooser(panel, popup, code, scan));
@@ -3926,7 +3937,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The apps to choose from for "Open an app": everything with a launcher entry except this launcher. */
     private void fillRemapApps(View panel, PopupWindow popup, int code, int scan) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = -1;
             swapPanelContent(panel, ButtonMap.keyName(code, scan), false, () -> fillRemapChooser(panel, popup, code, scan));
@@ -4098,7 +4109,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The people of this TV: pick one to switch to, edit or delete, or add another. */
     private void fillProfileRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         if (pageReturnIndex >= 0) profilesSettingsIndex = pageReturnIndex;
         ((SidePopup) popup).backHandler = () -> {
             ((SidePopup) popup).backHandler = null;
@@ -4231,7 +4242,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Every app of the TV, ticked when this person sees it on Home. */
     private void fillProfileApps(View panel, PopupWindow popup, Profiles.Profile p) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = -1;
             Profiles.Profile now = Profiles.active(this);
@@ -4269,7 +4280,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void fillProfileActions(View panel, PopupWindow popup, Profiles.Profile p) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         final Runnable backToList = () -> {
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.profile_manage_title), false, () -> fillProfileRows(panel, popup));
@@ -4342,7 +4353,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         boolean anyOn = false;
         for (AudioOutput.Sink s : sinks) anyOn |= s.connected();
-        final int rowHeight = (int) (56 * density);
+        final int rowHeight = Math.round(64 * density);
 
         // The TV's own speaker: always there, and what the sound uses whenever no device is connected.
         View tv = addMenuRow(rows, popup, R.drawable.ic_menu_speaker, getString(R.string.audio_tv_speaker), () -> {
@@ -4422,6 +4433,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TextView status = row.findViewById(R.id.status);
         status.setText(text);
         status.setVisibility(View.VISIBLE);
+        if (openPopup != null && openPopup.getContentView() instanceof LauncherSettingsPanel) {
+            ((LauncherSettingsPanel) openPopup.getContentView()).updateDetail(row);
+        }
     }
 
     /** Rebuilds the open Audio output list in place, keeping the focus on the same row number. */
@@ -4443,42 +4457,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Home language: System default, English, Tamil. Back returns to the Settings list inside the same panel. */
     private int aboutSettingsIndex = -1;
-    private int aboutSettingsScrollY = 0;
     private int aboutReturnIndex = -1;
-    private int aboutReturnScrollY = 0;
-    private int pendingScrollY = -1;
 
-    private static int panelScrollY(View panel) {
-        View host = panel.findViewById(R.id.rowsHost);
-        if (host != null && host.getParent() instanceof View) {
-            return ((View) host.getParent()).getScrollY();
-        }
-        return 0;
-    }
-
-    /** About hub: mirrors Udukkai's About, Developer, Software Update, and Legal pages inside the side panel. */
     private void fillAboutRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         final Runnable backToSettings = () -> {
             ((SidePopup) popup).backHandler = null;
             pageReturnIndex = aboutSettingsIndex;
-            pendingScrollY = aboutSettingsScrollY;
             swapPanelContent(panel, getString(R.string.settings), false, () -> fillSettingsRows(panel, popup));
         };
         ((SidePopup) popup).backHandler = backToSettings;
 
         String version = BuildConfig.VERSION_NAME;
-        final View[] updateRow = new View[1];
-        boolean isPlay = AppUpdateChecker.isPlayStoreChannel(this);
-        String updateSub = isPlay
-                ? getString(R.string.about_update_play, version)
-                : getString(R.string.about_update_ready, version, AppUpdateChecker.sourceLabel(this));
-
         final View[] appRowRef = new View[1];
         appRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_info, getString(R.string.about_app_title), () -> {
             aboutReturnIndex = rows.indexOfChild(appRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.about_app_title), true, () -> fillAboutAppFacts(panel, popup));
         }, false);
@@ -4488,29 +4482,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final View[] devRowRef = new View[1];
         devRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_person, getString(R.string.about_from), () -> {
             aboutReturnIndex = rows.indexOfChild(devRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.about_from), true, () -> fillDeveloperRows(panel, popup));
         }, false);
         devRowRef[0].getLayoutParams().height = h;
         setRowStatus(devRowRef[0], getString(R.string.about_designer_value));
 
-        final View[] updateRowRef = new View[1];
-        updateRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_update, getString(R.string.about_update_title), () -> {
-            aboutReturnIndex = rows.indexOfChild(updateRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
-            pageReturnIndex = -1;
-            swapPanelContent(panel, getString(R.string.about_update_title), true, () -> fillUpdatePage(panel, popup));
-        }, false);
-        updateRowRef[0].getLayoutParams().height = h;
-        setRowStatus(updateRowRef[0], updateSub);
-
-        addSeparator(rows);
-
         final View[] privacyRowRef = new View[1];
         privacyRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_privacy, getString(R.string.legal_privacy_title), () -> {
             aboutReturnIndex = rows.indexOfChild(privacyRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.legal_privacy_title), true, () -> fillLegalRows(panel, popup,
                     new String[][]{
@@ -4524,7 +4504,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final View[] termsRowRef = new View[1];
         termsRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_terms, getString(R.string.legal_terms_title), () -> {
             aboutReturnIndex = rows.indexOfChild(termsRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.legal_terms_title), true, () -> fillLegalRows(panel, popup,
                     new String[][]{
@@ -4537,10 +4516,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final View[] ossRowRef = new View[1];
         ossRowRef[0] = addMenuRow(rows, popup, R.drawable.ic_menu_code, getString(R.string.legal_oss_title), () -> {
             aboutReturnIndex = rows.indexOfChild(ossRowRef[0]);
-            aboutReturnScrollY = panelScrollY(panel);
             pageReturnIndex = -1;
             swapPanelContent(panel, getString(R.string.legal_oss_title), true, () -> fillLegalRows(panel, popup,
                     new String[][]{
+                            {"Material Symbols Rounded", "Google · Apache License 2.0"},
                             {"AndroidX", "Apache License 2.0 — The Android Open Source Project."},
                             {"Elvan Sans", "Custom Tamil + Latin typography by IraPs Ondru."},
                     }));
@@ -4550,142 +4529,86 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void fillUpdatePage(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
-        ((SidePopup) popup).backHandler = () -> {
-            pageReturnIndex = aboutReturnIndex;
-            pendingScrollY = aboutReturnScrollY;
-            swapPanelContent(panel, getString(R.string.about_title), false, () -> fillAboutRows(panel, popup));
-        };
-
         String version = BuildConfig.VERSION_NAME;
-        boolean isPlay = AppUpdateChecker.isPlayStoreChannel(this);
+        boolean play = AppUpdateChecker.isPlayStoreChannel(this);
+        class UpdateAction implements Runnable {
+            View row;
+            AppUpdateChecker.Result release;
+            boolean busy;
 
-        View curRow = addMenuRow(rows, popup, R.drawable.ic_menu_info, getString(R.string.fact_version), () -> {}, false);
-        curRow.getLayoutParams().height = h;
-        setRowStatus(curRow, "v" + version + " · " + AppUpdateChecker.sourceLabel(this));
+            void status(String text) {
+                if (row.getParent() == rows) setRowStatus(row, text);
+            }
 
-        final AppUpdateChecker.Result[] found = new AppUpdateChecker.Result[1];
-        final boolean[] busy = new boolean[1];
-        final View[] statusRow = new View[1];
-        final View[] actionRow = new View[1];
-        final TextView[] notesView = new TextView[1];
-
-        statusRow[0] = addMenuRow(rows, popup, R.drawable.ic_menu_update, getString(R.string.about_update_title), () -> {}, false);
-        statusRow[0].getLayoutParams().height = h;
-        setRowStatus(statusRow[0], isPlay
-                ? getString(R.string.about_update_play, version)
-                : getString(R.string.about_update_checking));
-
-        actionRow[0] = addMenuRow(rows, popup, R.drawable.ic_menu_update, "Check for updates", () -> {
-            if (isPlay || busy[0]) return;
-            AppUpdateChecker.Result ready = found[0];
-            if (ready != null && ready.newer && ready.apkUrl != null && !ready.apkUrl.isEmpty()) {
-                busy[0] = true;
-                setRowStatus(actionRow[0], getString(R.string.about_update_downloading, ready.versionName, 0));
+            @Override public void run() {
+                if (busy) return;
+                if (play) {
+                    open(new Intent(Intent.ACTION_VIEW,
+                            android.net.Uri.parse("market://details?id=" + getPackageName()))
+                            .setPackage("com.android.vending"));
+                    return;
+                }
+                busy = true;
+                AppUpdateChecker.Result ready = release;
+                status(ready == null ? getString(R.string.about_update_checking)
+                        : getString(R.string.about_update_downloading, ready.versionName, 0));
                 new Thread(() -> {
                     try {
-                        boolean launched = AppUpdateChecker.downloadAndInstall(this, ready.apkUrl, pct ->
-                                runOnUiThread(() -> setRowStatus(actionRow[0],
-                                        getString(R.string.about_update_downloading, ready.versionName, pct))));
+                        if (ready == null) {
+                            AppUpdateChecker.Result result = AppUpdateChecker.check(MainActivity.this);
+                            runOnUiThread(() -> checked(result));
+                        } else {
+                            boolean launched = AppUpdateChecker.downloadAndInstall(MainActivity.this, ready.apkUrl,
+                                    pct -> runOnUiThread(() -> status(getString(R.string.about_update_downloading,
+                                            ready.versionName, pct))));
+                            runOnUiThread(() -> {
+                                busy = false;
+                                status(getString(launched ? R.string.about_update_installing : R.string.about_update_permission));
+                            });
+                        }
+                    } catch (Exception failure) {
                         runOnUiThread(() -> {
-                            busy[0] = false;
-                            setRowStatus(actionRow[0], getString(launched
-                                    ? R.string.about_update_installing
-                                    : R.string.about_update_permission));
-                        });
-                    } catch (Exception e) {
-                        String msg = e.getMessage() == null ? "failed" : e.getMessage();
-                        runOnUiThread(() -> {
-                            busy[0] = false;
-                            setRowStatus(actionRow[0], getString(R.string.about_update_error, msg));
+                            busy = false;
+                            status(getString(R.string.about_update_error, failure.getMessage()));
                         });
                     }
-                }).start();
-                return;
+                }, "launcher-update").start();
             }
-            busy[0] = true;
-            setRowStatus(statusRow[0], getString(R.string.about_update_checking));
-            new Thread(() -> {
-                try {
-                    AppUpdateChecker.Result res = AppUpdateChecker.check(this);
-                    runOnUiThread(() -> {
-                        busy[0] = false;
-                        if (res.newer) {
-                            found[0] = res;
-                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName));
-                            TextView label = actionRow[0].findViewById(R.id.title);
-                            if (label != null) label.setText("Download & install v" + res.versionName);
-                            setRowStatus(actionRow[0], "Tap OK to download APK");
-                            if (notesView[0] != null) {
-                                notesView[0].setText(res.notes.isEmpty() ? "New release ready on GitHub Releases." : res.notes.replace("### ", "").replace("- ", "• "));
-                                notesView[0].setVisibility(View.VISIBLE);
-                            }
-                        } else {
-                            setRowStatus(statusRow[0], getString(R.string.about_update_latest, version));
-                            setRowStatus(actionRow[0], "Tap OK to check again");
-                        }
-                    });
-                } catch (Exception e) {
-                    String msg = e.getMessage() == null ? "failed" : e.getMessage();
-                    runOnUiThread(() -> {
-                        busy[0] = false;
-                        setRowStatus(statusRow[0], getString(R.string.about_update_error, msg));
-                    });
-                }
-            }).start();
-        }, false);
-        actionRow[0].getLayoutParams().height = h;
-        setRowStatus(actionRow[0], isPlay ? "Managed by Google Play" : "Checking GitHub Releases…");
 
-        addSeparator(rows);
-        TextView notes = new TextView(this);
-        int hp = (int) (16 * density), vp = (int) (10 * density);
-        notes.setPadding(hp, vp, hp, vp);
-        notes.setTextColor(0xB3E8EAED);
-        notes.setTextSize(12.5f);
-        notes.setLineSpacing(2 * density, 1.15f);
-        notes.setVisibility(View.GONE);
-        rows.addView(notes);
-        notesView[0] = notes;
-
-        if (!isPlay) {
-            busy[0] = true;
-            new Thread(() -> {
-                try {
-                    AppUpdateChecker.Result res = AppUpdateChecker.check(this);
-                    runOnUiThread(() -> {
-                        busy[0] = false;
-                        if (res.newer) {
-                            found[0] = res;
-                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName));
-                            TextView label = actionRow[0].findViewById(R.id.title);
-                            if (label != null) label.setText("Download & install v" + res.versionName);
-                            setRowStatus(actionRow[0], "Tap OK to download APK");
-                            notes.setText(res.notes.isEmpty() ? "New release ready on GitHub Releases." : res.notes.replace("### ", "").replace("- ", "• "));
-                            notes.setVisibility(View.VISIBLE);
-                        } else {
-                            setRowStatus(statusRow[0], getString(R.string.about_update_latest, version));
-                            setRowStatus(actionRow[0], "Tap OK to check again");
-                        }
-                    });
-                } catch (Exception e) {
-                    String msg = e.getMessage() == null ? "failed" : e.getMessage();
-                    runOnUiThread(() -> {
-                        busy[0] = false;
-                        setRowStatus(statusRow[0], getString(R.string.about_update_error, msg));
-                        setRowStatus(actionRow[0], "Tap OK to retry");
-                    });
+            void checked(AppUpdateChecker.Result result) {
+                busy = false;
+                if (row.getParent() != rows) return;
+                if (!result.newer) {
+                    status(getString(R.string.about_update_latest, version));
+                } else if (result.apkUrl == null || result.apkUrl.isEmpty()) {
+                    status(getString(R.string.update_no_file, result.versionName));
+                } else {
+                    release = result;
+                    ((TextView) row.findViewById(R.id.title)).setText(getString(R.string.update_install, result.versionName));
+                    if (!result.notes.isEmpty()) row.setContentDescription(result.notes.replace("### ", ""));
+                    status(getString(R.string.about_update_available, result.versionName));
                 }
-            }).start();
+            }
         }
+        UpdateAction action = new UpdateAction();
+        action.row = addMenuRow(rows, popup, R.drawable.ic_tile_update,
+                getString(play ? R.string.update_play : R.string.update_check), action, false);
+        action.row.getLayoutParams().height = Math.round(64 * density);
+        View versionRow = addMenuRow(rows, popup, R.drawable.ic_tile_about,
+                getString(R.string.fact_version), () -> {}, false);
+        versionRow.getLayoutParams().height = Math.round(64 * density);
+        setRowStatus(versionRow, getString(R.string.about_update_ready, version, AppUpdateChecker.sourceLabel(this)));
+        versionRow.setContentDescription(getString(R.string.fact_package) + "\n" + getPackageName()
+                + "\n\n" + getString(R.string.fact_build) + "\n" + BuildConfig.VERSION_CODE);
+        if (play) action.status(getString(R.string.about_update_play, version));
+        else action.run();
     }
 
     private void fillAboutAppFacts(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final int h = (int) (56 * density);
+        final int h = Math.round(64 * density);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = aboutReturnIndex;
-            pendingScrollY = aboutReturnScrollY;
             swapPanelContent(panel, getString(R.string.about_title), false, () -> fillAboutRows(panel, popup));
         };
         int[] icons = {
@@ -4714,7 +4637,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         LinearLayout rows = panel.findViewById(R.id.rows);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = aboutReturnIndex;
-            pendingScrollY = aboutReturnScrollY;
             swapPanelContent(panel, getString(R.string.about_title), false, () -> fillAboutRows(panel, popup));
         };
         fillLegalRows(panel, popup, new String[][]{
@@ -4727,29 +4649,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         LinearLayout rows = panel.findViewById(R.id.rows);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = aboutReturnIndex;
-            pendingScrollY = aboutReturnScrollY;
             swapPanelContent(panel, getString(R.string.about_title), false, () -> fillAboutRows(panel, popup));
         };
         for (String[] sec : sections) {
-            LinearLayout block = new LinearLayout(this);
-            block.setOrientation(LinearLayout.VERTICAL);
-            int hp = (int) (16 * density), vp = (int) (10 * density);
-            block.setPadding(hp, vp, hp, vp);
-            block.setFocusable(true);
-            TextView heading = new TextView(this);
-            heading.setText(sec[0]);
-            heading.setTextColor(0xFFE8EAED);
-            heading.setTextSize(14f);
-            heading.setTypeface(null, android.graphics.Typeface.BOLD);
-            TextView body = new TextView(this);
-            body.setText(sec[1]);
-            body.setTextColor(0xFF9AA0A6);
-            body.setTextSize(12.5f);
-            body.setPadding(0, (int) (4 * density), 0, 0);
-            body.setLineSpacing(0f, 1.25f);
-            block.addView(heading);
-            block.addView(body);
-            rows.addView(block);
+            View row = addMenuRow(rows, popup, 0, sec[0], () -> {}, false);
+            row.getLayoutParams().height = Math.round(64 * density);
+            row.setContentDescription(sec[1]);
         }
     }
 
@@ -4771,7 +4676,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 applyLanguage(code);
                 refreshLanguagePanel(panel);
             }, false);
-            row.getLayoutParams().height = (int) (56 * density);
+            row.getLayoutParams().height = Math.round(64 * density);
             if (code.equals(current)) {
                 row.findViewById(R.id.check).setVisibility(View.VISIBLE);
                 row.setTag(R.id.check, Boolean.TRUE);
@@ -4903,112 +4808,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         period.setLayoutParams(lp);
     }
 
-    /**
-     * Changes what an open side panel lists without moving the panel, the way the stock TV Settings changes page
-     * (measured on the stock app): the title and the list move as one block; the new page slides in about 125dp from
-     * the right (from the left going back) with a long ease-out, settling in about 400ms, and fades in; the old page,
-     * kept as a picture, fades out over the first 100ms and drifts the other way. Both are on screen together.
-     * forward: going into a sub-list.
-     */
     private void swapPanelContent(View panel, CharSequence title, boolean forward, Runnable fill) {
-        final ViewGroup group = (ViewGroup) panel;
-        final TextView titleView = panel.findViewById(R.id.panelTitle);
-        final View host = panel.findViewById(R.id.rowsHost);
-        final View scroller = (View) host.getParent();
-        final LinearLayout rows = panel.findViewById(R.id.rows);
-        final View highlight = panel.findViewById(R.id.highlight);
-        final boolean animate = animations && !reducedMotion && panel.getWidth() > 0 && panel.getHeight() > 0;
-
-        // The old page, as a picture over the panel.
-        final android.graphics.drawable.BitmapDrawable old;
-        if (animate && !Motion.lowEnd) {
-            Bitmap shot = Bitmap.createBitmap(panel.getWidth(), panel.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(shot);
-            canvas.save();
-            canvas.translate(titleView.getLeft(), titleView.getTop());
-            titleView.draw(canvas);
-            canvas.restore();
-            canvas.save();
-            canvas.translate(scroller.getLeft(), scroller.getTop());
-            canvas.clipRect(0, 0, scroller.getWidth(), scroller.getHeight());
-            scroller.draw(canvas);
-            canvas.restore();
-            old = new android.graphics.drawable.BitmapDrawable(getResources(), shot);
-            old.setBounds(0, 0, shot.getWidth(), shot.getHeight());
-            group.getOverlay().add(old);
-        } else {
-            old = null;
-        }
-
-        // The new page, built at once.
-        // Block temporary auto-focus on row 0 while rebuilding the list.
+        LauncherSettingsPanel settings = (LauncherSettingsPanel) panel;
+        LinearLayout rows = settings.findViewById(R.id.rows);
         rows.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         rows.removeAllViews();
-        highlight.animate().cancel();
-        highlight.setAlpha(0f);
-        highlight.setTag(R.id.rowsHost, null);
-        titleView.setText(title);
+        settings.setPage(title);
         fill.run();
-        View target = rows.getChildAt(0);
+        int index = 0;
         for (int i = 0; i < rows.getChildCount(); i++) {
-            if (Boolean.TRUE.equals(rows.getChildAt(i).getTag(R.id.check))) target = rows.getChildAt(i);
+            if (Boolean.TRUE.equals(rows.getChildAt(i).getTag(R.id.check))) index = i;
         }
-        final View restoreTarget;
-        final int restoreScrollY;
         if (!forward) {
-            View t = target;
-            if (pageReturnIndex >= 0 && pageReturnIndex < rows.getChildCount()) t = rows.getChildAt(pageReturnIndex);
+            if (pageReturnIndex >= 0 && pageReturnIndex < rows.getChildCount()) index = pageReturnIndex;
             pageReturnIndex = -1;
-            restoreTarget = t;
-            restoreScrollY = pendingScrollY >= 0 ? pendingScrollY : -1;
-            pendingScrollY = -1;
-        } else {
-            restoreTarget = target;
-            restoreScrollY = 0;
         }
-        rows.post(() -> {
-            rows.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-            if (restoreScrollY >= 0) scroller.scrollTo(0, restoreScrollY);
-            if (restoreTarget != null) restoreTarget.requestFocus();
-        });
-        if (!animate) return;
-
-        final float travel = 125 * density * (forward ? 1 : -1);
-        titleView.setAlpha(0f);
-        scroller.setAlpha(0f);
-        titleView.setTranslationX(travel);
-        scroller.setTranslationX(travel);
-        final android.view.animation.Interpolator slide = new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
-        ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(400);
-        anim.addUpdateListener(a -> {
-            float t = (Float) a.getAnimatedValue();
-            float moved = slide.getInterpolation(t);
-            float x = travel * (1f - moved);
-            titleView.setTranslationX(x);
-            scroller.setTranslationX(x);
-            float in = Math.min(1f, t / 0.45f);
-            titleView.setAlpha(in);
-            scroller.setAlpha(in);
-            // The old page: gone within the first fifth, drifting a little away from where the new one comes from.
-            if (old != null) {
-                old.setAlpha(Math.round(255 * Math.max(0f, 1f - t / 0.18f)));
-                int dx = Math.round(-travel * 0.16f * moved);
-                old.setBounds(dx, 0, dx + old.getIntrinsicWidth(), old.getIntrinsicHeight());
-                panel.invalidate();
-            }
-        });
-        anim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (old != null) group.getOverlay().remove(old);
-                titleView.setTranslationX(0f);
-                scroller.setTranslationX(0f);
-                titleView.setAlpha(1f);
-                scroller.setAlpha(1f);
-            }
-        });
-        anim.start();
+        rows.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        View target = rows.getChildAt(index);
+        if (target != null) target.requestFocus();
     }
 
     /** The maker's own TV settings app, when this TV has one and it can be opened; otherwise null (no row is shown). */

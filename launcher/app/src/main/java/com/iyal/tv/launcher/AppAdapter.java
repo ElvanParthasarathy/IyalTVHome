@@ -296,10 +296,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             }
             Drawable banner = bundledBanner(appBanners.get(pkg));
             if (banner == null) banner = loadBanner(pm, ri);
-            if (banner == null && (ri.getIconResource() == 0 || emptyArtwork(icon))) {
-                icon = null;
+            if (banner == null && (icon == null || emptyArtwork(icon))) {
+                icon = pm.getDefaultActivityIcon();
             }
-            icon = IconNormalizer.normalize(ctx, icon);
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
@@ -321,6 +320,18 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (ca != cb) return ca ? -1 : 1;
             return a.label.compareToIgnoreCase(b.label);
         });
+        // Both Fire TV packages advertise the same MX Player TV banner. Keep the
+        // first visible shortcut in the user's order. The library still lists both.
+        String mxPackage = null;
+        for (int i = 0; i < fresh.size(); i++) {
+            Entry e = fresh.get(i);
+            if (e.kind != Entry.APP || !isMxTv(e.pkg)) continue;
+            if (mxPackage == null) mxPackage = e.pkg;
+            else if (!mxPackage.equals(e.pkg)) {
+                fresh.remove(i);
+                break;
+            }
+        }
         // Retain the optional Default-home tile until dependent tile-ordering work is merged.
         if (showHomeSettings
                 && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null) {
@@ -796,22 +807,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return position >= 0 && position < items.size() ? items.get(position).banner : null;
     }
 
-    Drawable homeBannerAt(HomeTheme theme, int position) {
-        Drawable banner = bannerAt(position);
-        return banner != null ? banner : new AppFallbackDrawable(theme, labelAt(position), iconAt(position));
+    static boolean isMxTv(String pkg) {
+        return "com.amazon.minitv.android.app".equals(pkg)
+                || "com.mxtech.videoplayer.television".equals(pkg);
     }
 
-    static String initials(String name) {
-        StringBuilder result = new StringBuilder();
-        int count = 0;
-        java.text.BreakIterator letters = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT);
-        for (String word : name.trim().split("\\s+")) {
-            if (word.isEmpty()) continue;
-            letters.setText(word);
-            result.append(word, 0, letters.next());
-            if (++count == 2) break;
-        }
-        return result.length() == 0 ? "?" : result.toString().toUpperCase(java.util.Locale.ROOT);
+    Drawable homeBannerAt(int position) {
+        Drawable banner = bannerAt(position);
+        return banner != null ? banner : new AppFallbackDrawable(iconAt(position));
     }
 
     Drawable iconAt(int position) {
