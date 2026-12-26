@@ -23,7 +23,7 @@ import java.util.Map;
 /**
  * Exact TV Apps view ("Your apps & channels"):
  *  - Default view: MiniDetails hero (light-weight app title + hint on left, blended app art +
- *    color-matched glow on right), horizontal scrolling 16:9 banner strip with elliptical spotlight
+ *    masked app artwork on right), horizontal scrolling 16:9 banner strip with elliptical spotlight
  *    and champagne bevel, plus "My Apps" and "Get More Apps" dark matte action cards directly below.
  *  - Clicking "My Apps" opens the full 5-column installed apps grid (Back returns to strip).
  */
@@ -55,9 +55,6 @@ final class HomeAppsOverlay {
     private final FrameLayout stripPane;
     private final View backdropBg;
     private final FrameLayout artWrap;
-    private final FrameLayout glowLayer;
-    private final View ambientGlowA;
-    private final View ambientGlowB;
     private final LinearLayout metaCol;
     private final LinearLayout actionsMetaCol;
     private final TextView actionsHeader;
@@ -106,7 +103,6 @@ final class HomeAppsOverlay {
     private int fullGridScrimH = 0;
     private final Map<Integer, View> gridTilesByIdx = new HashMap<>();
 
-    private boolean useGlowA = true;
     private float spotlightFade = 0f;
     private float lastSpotlightOwnerAlpha = 0f;
     private android.animation.ValueAnimator spotlightFadeAnim;
@@ -143,33 +139,21 @@ final class HomeAppsOverlay {
         stripPane.setClipToPadding(false);
         root.addView(stripPane, HomeTheme.matchParent());
 
-        // Solid #121212 backdrop that fades in as the Home hero fades out
+        // Solid #1A1A1A backdrop that fades in as the Home hero fades out
         backdropBg = new View(activity);
-        backdropBg.setBackgroundColor(HomeTheme.BG_BASE);
+        backdropBg.setBackgroundColor(0xFF1A1A1A);
         backdropBg.setAlpha(0f);
         stripPane.addView(backdropBg, HomeTheme.matchParent());
 
-        // Right-side blended color ambient glow container
-        glowLayer = new FrameLayout(activity);
-        glowLayer.setAlpha(0f);
-        ambientGlowA = new View(activity);
-        ambientGlowB = new View(activity);
-        ambientGlowB.setAlpha(0f);
-        glowLayer.addView(ambientGlowA, HomeTheme.matchParent());
-        glowLayer.addView(ambientGlowB, HomeTheme.matchParent());
-
-        // Right-side vivid focused app artwork melted seamlessly into glowLayer.
+        // Fade the app artwork directly into the neutral backdrop.
         // Pre-masked ONCE per app change into a single reusable offscreen bitmap (ZERO saveLayer
         // and ZERO LinearGradient allocations during animations — huge win on Fire TV & Mi TV Stick).
         artWrap = new FrameLayout(activity);
         artWrap.setAlpha(0f);
         artPreview = new ImageView(activity);
         artPreview.setScaleType(ImageView.ScaleType.FIT_XY);
-        artPreview.setAlpha(0.92f);
+        artPreview.setAlpha(1f);
         artWrap.addView(artPreview, HomeTheme.matchParent());
-
-        // Put ambient color glow behind the masked artwork (melts seamlessly with zero edge!)
-        stripPane.addView(glowLayer, HomeTheme.matchParent());
 
         FrameLayout.LayoutParams artLp = new FrameLayout.LayoutParams(
                 theme.dp(540), theme.dp(275), Gravity.TOP | Gravity.END);
@@ -182,8 +166,9 @@ final class HomeAppsOverlay {
         metaCol.setAlpha(0f);
         miniTitle = new TextView(activity);
         miniTitle.setTextColor(HomeTheme.GRAY_50);
-        miniTitle.setTextSize(30f);
-        miniTitle.setTypeface(theme.fontRegular);
+        android.graphics.Typeface light = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
+        miniTitle.setTextSize(26f);
+        miniTitle.setTypeface(light);
         miniTitle.setSingleLine(true);
         miniTitle.setEllipsize(TextUtils.TruncateAt.END);
         metaCol.addView(miniTitle);
@@ -191,7 +176,7 @@ final class HomeAppsOverlay {
         miniHint = new TextView(activity);
         miniHint.setText(hintText(isTamil));
         miniHint.setTextColor(0xB3DADADA);
-        miniHint.setTextSize(12.5f);
+        miniHint.setTextSize(14f);
         miniHint.setTypeface(theme.fontRegular);
         miniHint.setPadding(0, theme.dp(4), 0, 0);
         metaCol.addView(miniHint);
@@ -217,8 +202,8 @@ final class HomeAppsOverlay {
         actionsTitle = new TextView(activity);
         actionsTitle.setText(isTamil ? "எனது செயலிகள்" : "My Apps");
         actionsTitle.setTextColor(HomeTheme.GRAY_50);
-        actionsTitle.setTextSize(30f);
-        actionsTitle.setTypeface(theme.fontRegular);
+        actionsTitle.setTextSize(26f);
+        actionsTitle.setTypeface(light);
         actionsTitle.setPadding(0, theme.dp(16), 0, 0);
         actionsMetaCol.addView(actionsTitle);
 
@@ -236,14 +221,14 @@ final class HomeAppsOverlay {
         amcLp.topMargin = theme.dp(40);
         stripPane.addView(actionsMetaCol, amcLp);
 
-        // Elliptical radial spotlight behind focused tile or action card
+        // Stock glow peaks 10dp right and 7dp down from the focused frame origin.
         spotlight = new View(activity);
         spotlight.setBackground(new HomeTheme.EllipticalSpotlightDrawable(
-                HomeTheme.SPOTLIGHT_CARD_CENTER, HomeTheme.SPOTLIGHT_CARD_EDGE));
+                HomeTheme.SPOTLIGHT_CARD_CENTER, 0x00FFFFFF));
         spotlight.setAlpha(0f);
         spotlight.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         stripPane.addView(spotlight, new FrameLayout.LayoutParams(
-                theme.dp(320), theme.dp(165), Gravity.TOP | Gravity.START));
+                theme.dp(320), theme.dp(180), Gravity.TOP | Gravity.START));
 
         // Vertical stack: section header + horizontal scrolling banner strip + action cards row
         // Exact live Fire TV (ftv_motion_ref.mp4) dimensions at 960x540dp:
@@ -270,8 +255,8 @@ final class HomeAppsOverlay {
         rowHeader = new TextView(activity);
         rowHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
         rowHeader.setTextColor(HomeTheme.GRAY_50);
-        rowHeader.setTextSize(14f);
-        rowHeader.setTypeface(theme.fontMedium);
+        rowHeader.setTextSize(16f);
+        rowHeader.setTypeface(theme.fontBold);
         rowHeader.setGravity(Gravity.BOTTOM | Gravity.START);
         rowHeader.setIncludeFontPadding(false);
         rowHeader.setPadding(sidePad, 0, sidePad, theme.dp(3.5f));
@@ -445,23 +430,26 @@ final class HomeAppsOverlay {
         fullGridRows.setClipChildren(false);
         fullGridRows.setClipToPadding(false);
         // 26dp top padding leaves exact Fire TV gap below tray AND room for Row 1's 1.32x bevel overhang.
-        fullGridRows.setPadding(trayMargin, theme.dp(26), trayMargin, fullGridScrimH + theme.dp(32));
+        fullGridRows.setPadding(trayMargin, trayPad, trayMargin, fullGridScrimH + theme.dp(32));
         fullGridScroll.addView(fullGridRows, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams gsLp = HomeTheme.matchParent();
         gsLp.topMargin = headerBandH;
         fullGridPane.addView(fullGridScroll, gsLp);
 
-        // Subtle mask directly under the fixed tray edge (26dp covers the paddingTop gap cleanly so
-        // scrolled-off rows never leave a hard cut-off sliver peeking under the pinned tray).
+        // Cover the previous row's entire overhang. Fade only across the empty row gap.
         fullGridTopFade = new View(activity);
-        fullGridTopFade.setBackground(new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF1A1A1A, 0xFC1A1A1A, 0x001A1A1A}));
+        GradientDrawable topMask = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1A1A1A, 0x001A1A1A});
+        android.graphics.drawable.LayerDrawable mask = new android.graphics.drawable.LayerDrawable(
+                new Drawable[]{new android.graphics.drawable.ColorDrawable(0xFF1A1A1A), topMask});
+        mask.setLayerInsetBottom(0, yagGap);
+        mask.setLayerInsetTop(1, trayPad - yagGap);
+        fullGridTopFade.setBackground(mask);
         fullGridTopFade.setAlpha(0f);
         fullGridTopFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams tfLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(26), Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, trayPad, Gravity.TOP);
         tfLp.topMargin = headerBandH;
         fullGridPane.addView(fullGridTopFade, tfLp);
 
@@ -628,7 +616,6 @@ final class HomeAppsOverlay {
         root.setTranslationY(0f);
         backdropBg.setAlpha(Math.max(bgAlpha, actMetaAlpha));
         artWrap.setAlpha(heroDetailsAlpha * upperKeep);
-        glowLayer.setAlpha(heroDetailsAlpha * upperKeep);
         metaCol.setAlpha(heroDetailsAlpha * upperKeep);
         metaCol.setTranslationY((1f - heroDetailsAlpha) * theme.dp(16) - ap * theme.dp(42));
 
@@ -1232,16 +1219,15 @@ final class HomeAppsOverlay {
             maskedArtPaint.setXfermode(new android.graphics.PorterDuffXfermode(
                     android.graphics.PorterDuff.Mode.DST_IN));
             maskLeft = new android.graphics.LinearGradient(
-                    0f, 0f, w * 0.44f, 0f,
-                    new int[]{0x00FFFFFF, 0x44FFFFFF, 0xCCFFFFFF, 0xFFFFFFFF},
-                    new float[]{0f, 0.25f, 0.65f, 1f},
+                    50f, 0f, 240f, 0f,
+                    new int[]{0x00FFFFFF, 0xFFFFFFFF}, null,
                     android.graphics.Shader.TileMode.CLAMP);
             maskTop = new android.graphics.LinearGradient(
-                    0f, 0f, 0f, 44f,
+                    0f, 0f, 0f, 24f,
                     new int[]{0x00FFFFFF, 0xFFFFFFFF},
                     null, android.graphics.Shader.TileMode.CLAMP);
             maskBottom = new android.graphics.LinearGradient(
-                    0f, h - 92f, 0f, h,
+                    0f, 132f, 0f, h,
                     new int[]{0xFFFFFFFF, 0x00FFFFFF},
                     null, android.graphics.Shader.TileMode.CLAMP);
         }
@@ -1278,7 +1264,6 @@ final class HomeAppsOverlay {
         lastAppIndex = index;
 
         String label = adapter.labelAt(index);
-        int color = HomeTheme.brandColor(adapter.packageAt(index), adapter.ambientColorAt(index));
         Drawable art = adapter.bannerAt(index);
         if (art == null) art = adapter.iconAt(index);
 
@@ -1293,38 +1278,15 @@ final class HomeAppsOverlay {
             artPreview.animate().alpha(0f).setDuration(80).withEndAction(() -> {
                 artPreview.setImageBitmap(renderMaskedArt(finalArt));
                 artPreview.invalidate();
-                artPreview.animate().alpha(0.92f).setDuration(200).setInterpolator(HomeTheme.EASE).start();
+                artPreview.animate().alpha(1f).setDuration(200).setInterpolator(HomeTheme.EASE).start();
             }).start();
         } else {
             miniTitle.setText(label);
             miniTitle.setAlpha(1f);
             artPreview.setImageBitmap(renderMaskedArt(art));
             artPreview.invalidate();
-            artPreview.setAlpha(0.92f);
+            artPreview.setAlpha(1f);
         }
-
-        int glowColor = (0xA8 << 24) | (color & 0x00FFFFFF);
-        GradientDrawable grad = new GradientDrawable();
-        grad.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        grad.setGradientCenter(0.76f, 0.28f);
-        grad.setGradientRadius(theme.dp(480));
-        grad.setColors(new int[]{glowColor, (0x44 << 24) | (color & 0x00FFFFFF), Color.TRANSPARENT});
-
-        if (!animate) {
-            ambientGlowA.setBackground(grad);
-            ambientGlowA.setAlpha(1f);
-            ambientGlowB.setAlpha(0f);
-            useGlowA = true;
-            return;
-        }
-        View inc = useGlowA ? ambientGlowB : ambientGlowA;
-        View out = useGlowA ? ambientGlowA : ambientGlowB;
-        useGlowA = !useGlowA;
-        inc.setBackground(grad);
-        inc.animate().cancel();
-        out.animate().cancel();
-        inc.animate().alpha(1f).setDuration(260).setInterpolator(new LinearInterpolator()).start();
-        out.animate().alpha(0f).setDuration(260).setInterpolator(new LinearInterpolator()).start();
     }
 
     private int scrollStripToIndex(int stripPos) {
@@ -1347,10 +1309,10 @@ final class HomeAppsOverlay {
 
     private float[] actionSpotlightCenter() {
         float anchorX = theme.dp(HomeTheme.SIDE_PAD_DP - HomeExpandingStrip.ANCHOR_SHIFT_DP);
-        float cx = anchorX + actionExpander.outerW() * 0.5f;
+        float cx = anchorX + theme.dp(10);
         float cy = contentCol.getTop() + contentCol.getTranslationY()
                 + actionScroll.getTop() + actionScroll.getTranslationY()
-                + actionExpander.outerH() * 0.5f;
+                + theme.dp(7);
         return new float[]{cx, cy};
     }
 
@@ -1369,9 +1331,9 @@ final class HomeAppsOverlay {
 
     private float[] stripSpotlightCenter() {
         float anchorX = theme.dp(HomeTheme.SIDE_PAD_DP - HomeExpandingStrip.ANCHOR_SHIFT_DP);
-        float cx = anchorX + stripExpander.outerW() * 0.5f;
+        float cx = anchorX + theme.dp(10);
         float cy = contentCol.getTop() + contentCol.getTranslationY()
-                + hScroll.getTop() + stripExpander.outerH() * 0.5f;
+                + hScroll.getTop() + theme.dp(7);
         return new float[]{cx, cy};
     }
 
