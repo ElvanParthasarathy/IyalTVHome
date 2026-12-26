@@ -1359,10 +1359,7 @@ final class HomeAppsOverlay {
                     * HomeTheme.clamp01((ap - 0.50f) / 0.44f);
         }
         if (focusedStripTile != null) {
-            float clamped = HomeTheme.clamp01(floatProgress);
-            float ap = HomeTheme.clamp01(actionProgress);
-            return HomeTheme.clamp01((clamped - 0.16f) / 0.64f)
-                    * (1f - HomeTheme.clamp01(ap / 0.44f));
+            return 0f;
         }
         return lastSpotlightOwnerAlpha;
     }
@@ -1421,25 +1418,9 @@ final class HomeAppsOverlay {
     private void moveSpotlightTo(View card) {
         focusedActionCard = null;
         focusedStripTile = card;
-        Runnable place = () -> {
-            if (focusedStripTile != card) return;
-            float[] pt = stripSpotlightCenter();
-            float tx = pt[0] - spotlight.getWidth() * 0.5f;
-            float ty = pt[1] - spotlight.getHeight() * 0.5f;
-            spotlight.animate().cancel();
-            float ownerAlpha = spotlightOwnerAlpha();
-            if (spotlight.getAlpha() < 0.05f || ownerAlpha < 0.5f) {
-                spotlight.setTranslationX(tx);
-                spotlight.setTranslationY(ty);
-                animateSpotlightFade(1f, 160L);
-            } else {
-                spotlight.animate().translationX(tx).translationY(ty)
-                        .setDuration(220).setInterpolator(HomeTheme.EASE).start();
-                animateSpotlightFade(1f, 160L);
-            }
-        };
-        if (hScroll.getHeight() > 0) place.run();
-        else card.post(place);
+        // No spotlight glow behind strip app cards; My Apps / Get More Apps keep theirs.
+        spotlight.animate().cancel();
+        animateSpotlightFade(0f, 120L);
     }
 
     private static String hintText(boolean isTamil) {
