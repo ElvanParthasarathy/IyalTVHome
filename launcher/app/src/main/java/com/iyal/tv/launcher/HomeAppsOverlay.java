@@ -166,9 +166,8 @@ final class HomeAppsOverlay {
         metaCol.setAlpha(0f);
         miniTitle = new TextView(activity);
         miniTitle.setTextColor(HomeTheme.GRAY_50);
-        android.graphics.Typeface light = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
         miniTitle.setTextSize(26f);
-        miniTitle.setTypeface(light);
+        miniTitle.setTypeface(theme.fontRegular);
         miniTitle.setSingleLine(true);
         miniTitle.setEllipsize(TextUtils.TruncateAt.END);
         metaCol.addView(miniTitle);
@@ -203,7 +202,7 @@ final class HomeAppsOverlay {
         actionsTitle.setText(isTamil ? "எனது செயலிகள்" : "My Apps");
         actionsTitle.setTextColor(HomeTheme.GRAY_50);
         actionsTitle.setTextSize(26f);
-        actionsTitle.setTypeface(light);
+        actionsTitle.setTypeface(theme.fontRegular);
         actionsTitle.setPadding(0, theme.dp(16), 0, 0);
         actionsMetaCol.addView(actionsTitle);
 
@@ -469,13 +468,7 @@ final class HomeAppsOverlay {
         fullGridTitle.setText(isTamil ? "உங்கள் செயலிகள் & விளையாட்டுகள்" : "Your Apps & Games");
         fullGridTitle.setTextColor(HomeTheme.GRAY_50);
         fullGridTitle.setTextSize(30f);
-        android.graphics.Typeface titleLight;
-        try {
-            titleLight = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
-        } catch (Exception e) {
-            titleLight = theme.fontRegular;
-        }
-        fullGridTitle.setTypeface(titleLight);
+        fullGridTitle.setTypeface(theme.fontRegular);
         fullGridTitle.setGravity(Gravity.CENTER);
         fullGridTitle.setIncludeFontPadding(false);
         FrameLayout.LayoutParams fgtLp = new FrameLayout.LayoutParams(
