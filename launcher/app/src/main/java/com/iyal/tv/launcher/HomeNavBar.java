@@ -52,6 +52,10 @@ final class HomeNavBar {
         void onProfileClicked();
         void onHomeClicked();
         void onInputsClicked();
+        void onSearchClicked();
+        void onNotificationsClicked();
+        void onWifiClicked();
+        void onAudioOutputClicked();
         void onMoreAppsClicked();
         void onSettingsClicked();
         void onPinnedFocused(int appIndex, View tile);
@@ -77,6 +81,15 @@ final class HomeNavBar {
     private View homeBgCircle;
     private ImageView homeIcon;
     private FrameLayout inputsBtn;
+    private FrameLayout searchBtn;
+    private FrameLayout notifBtn;
+    private View notifBadge;
+    private FrameLayout wifiBtn;
+    private ImageView wifiIcon;
+    private FrameLayout btBtn;
+    private final java.util.Map<View, String> quickLabels = new java.util.HashMap<>();
+    private String wifiLabel = "Wi-Fi";
+    private int notifCount = 0;
     private FrameLayout moreAppsBtn;
     private View moreAppsPlate;
     private ImageView moreAppsIcon;
@@ -151,7 +164,6 @@ final class HomeNavBar {
         bar.addView(homeBtn);
         leftIcons.add(homeBtn);
 
-        // Remove Wi-Fi icon from navbar (Network remains inside Settings)
         if (callbacks.hasInputs()) {
             inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
                     isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
@@ -160,6 +172,48 @@ final class HomeNavBar {
             bar.addView(inputsBtn);
             leftIcons.add(inputsBtn);
         }
+
+        searchBtn = makeQuickIcon(R.drawable.ic_search_nav,
+                isTamil ? "தேடல்" : "Search", 0xFF2C3E50,
+                theme.dp(ICON_BOX_DP), callbacks::onSearchClicked);
+        searchBtn.setId(View.generateViewId());
+        bar.addView(searchBtn);
+        leftIcons.add(searchBtn);
+
+        notifBtn = makeQuickIcon(R.drawable.ic_notif_nav,
+                isTamil ? "அறிவிப்புகள்" : "Notifications", 0xFF4A3535,
+                theme.dp(ICON_BOX_DP), callbacks::onNotificationsClicked);
+        notifBtn.setId(View.generateViewId());
+        notifBadge = new View(activity);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setShape(GradientDrawable.OVAL);
+        badgeBg.setColor(0xFFFF5A5A);
+        badgeBg.setStroke(theme.dp(1.2f), HomeTheme.BG_BASE);
+        notifBadge.setBackground(badgeBg);
+        notifBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                theme.dp(8), theme.dp(8), Gravity.TOP | Gravity.END);
+        bLp.topMargin = theme.dp(6);
+        bLp.setMarginEnd(theme.dp(6));
+        notifBtn.addView(notifBadge, bLp);
+        bar.addView(notifBtn);
+        leftIcons.add(notifBtn);
+
+        wifiLabel = isTamil ? "வைஃபை" : "Wi-Fi";
+        wifiBtn = makeQuickIcon(R.drawable.ic_wifi_nav,
+                wifiLabel, 0xFF264047,
+                theme.dp(ICON_BOX_DP), callbacks::onWifiClicked);
+        wifiBtn.setId(View.generateViewId());
+        wifiIcon = findQuickIconImage(wifiBtn);
+        bar.addView(wifiBtn);
+        leftIcons.add(wifiBtn);
+
+        btBtn = makeQuickIcon(R.drawable.ic_bt_nav,
+                isTamil ? "ஒலி வெளியீடு" : "Audio output", 0xFF2F3A52,
+                theme.dp(ICON_BOX_DP), callbacks::onAudioOutputClicked);
+        btBtn.setId(View.generateViewId());
+        bar.addView(btBtn);
+        leftIcons.add(btBtn);
 
         bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
 
@@ -185,10 +239,11 @@ final class HomeNavBar {
         navLabel.setTextSize(12f);
         navLabel.setTypeface(theme.fontMedium);
         navLabel.setGravity(Gravity.CENTER);
+        navLabel.setIncludeFontPadding(false);
         navLabel.setSingleLine(true);
         FrameLayout.LayoutParams hlLp = new FrameLayout.LayoutParams(
                 theme.dp(150), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        hlLp.topMargin = theme.dp(63);
+        hlLp.topMargin = theme.dp(58);
         root.addView(navLabel, hlLp);
         activeLabelTarget = homeBtn;
     }
@@ -197,6 +252,10 @@ final class HomeNavBar {
     View profileBtn() { return profileBtn; }
     View homeBtn() { return homeBtn; }
     View inputsBtn() { return inputsBtn; }
+    View searchBtn() { return searchBtn; }
+    View notifBtn() { return notifBtn; }
+    View wifiBtn() { return wifiBtn; }
+    View btBtn() { return btBtn; }
     View moreAppsBtn() { return moreAppsBtn; }
     View settingsBtn() { return settingsBtn; }
     View firstPinnedView() { return firstPinnedView; }
@@ -217,8 +276,54 @@ final class HomeNavBar {
     }
 
     void syncLocale(boolean isTamil) {
+        if (inputsBtn != null) quickLabels.put(inputsBtn, isTamil ? "உள்ளீடுகள்" : "Inputs");
+        if (searchBtn != null) quickLabels.put(searchBtn, isTamil ? "தேடல்" : "Search");
+        if (notifBtn != null) updateNotifLabel(isTamil);
+        if (btBtn != null) quickLabels.put(btBtn, isTamil ? "ஒலி வெளியீடு" : "Audio output");
         if (activeLabelTarget == homeBtn) navLabel.setText(isTamil ? "முகப்பு" : "Home");
         else if (activeLabelTarget == profileBtn) navLabel.setText(isTamil ? "சுயவிவரங்கள்" : "Profiles");
+        else if (activeLabelTarget != null && quickLabels.containsKey(activeLabelTarget)) {
+            navLabel.setText(quickLabels.get(activeLabelTarget));
+        }
+    }
+
+    void refreshNetwork(HomeShell.NetworkState state) {
+        if (wifiBtn == null || wifiIcon == null || state == null) return;
+        wifiLabel = (state.label != null && !state.label.isEmpty())
+                ? state.label : (isTamil() ? "வைஃபை" : "Wi-Fi");
+        quickLabels.put(wifiBtn, wifiLabel);
+        if (!state.online) {
+            wifiIcon.setImageResource(R.drawable.ic_wifi_off_nav);
+        } else if (state.ethernet) {
+            wifiIcon.setImageResource(R.drawable.ic_ethernet);
+        } else {
+            wifiIcon.setImageResource(R.drawable.ic_wifi_nav);
+        }
+        if (activeLabelTarget == wifiBtn && wifiBtn.hasFocus()) {
+            navLabel.setText(wifiLabel);
+        }
+    }
+
+    void setNotifCount(int count) {
+        this.notifCount = Math.max(0, count);
+        if (notifBadge != null) notifBadge.setVisibility(notifCount > 0 ? View.VISIBLE : View.GONE);
+        updateNotifLabel(isTamil());
+        if (activeLabelTarget == notifBtn && notifBtn.hasFocus()) {
+            navLabel.setText(quickLabels.get(notifBtn));
+        }
+    }
+
+    private void updateNotifLabel(boolean isTamil) {
+        String base = isTamil ? "அறிவிப்புகள்" : "Notifications";
+        quickLabels.put(notifBtn, notifCount > 0 ? (base + " (" + notifCount + ")") : base);
+    }
+
+    private static ImageView findQuickIconImage(FrameLayout wrap) {
+        for (int i = 0; i < wrap.getChildCount(); i++) {
+            View c = wrap.getChildAt(i);
+            if (c instanceof ImageView) return (ImageView) c;
+        }
+        return null;
     }
 
     void refreshProfile() {
@@ -237,7 +342,7 @@ final class HomeNavBar {
         pinnedViews.clear();
         firstPinnedView = null;
 
-        int pinnedCount = Math.min(HomeTheme.PINNED_COUNT, adapter.appCount());
+        int pinnedCount = Math.min(HomeTheme.DOCK_PINNED_COUNT, adapter.appCount());
         int pW = theme.dp(HomeTheme.PINNED_W_DP);
         int pH = theme.dp(HomeTheme.PINNED_H_DP);
         int pGap = theme.dp(HomeTheme.PINNED_GAP_DP);
@@ -666,6 +771,7 @@ final class HomeNavBar {
         icon.setScaleX(SCALE_UNFOCUSED);
         icon.setScaleY(SCALE_UNFOCUSED);
         wrap.addView(icon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
+        quickLabels.put(wrap, title);
 
         wrap.setOnFocusChangeListener((v, f) -> {
             v.setTranslationZ(f ? 16f * theme.d : 0f);
@@ -676,9 +782,10 @@ final class HomeNavBar {
                 clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
                 slideSpotlightTo(v, 1f, true);
-                showLabelFor(v, title);
-                String tabKind = (title.equals("Inputs") || title.equals("உள்ளீடுகள்")) ? "inputs" : "quick";
-                callbacks.onTabFocused(tabKind, title, color, leftIcons.indexOf(v), v);
+                String label = quickLabels.containsKey(v) ? quickLabels.get(v) : title;
+                showLabelFor(v, label);
+                String tabKind = (v == inputsBtn) ? "inputs" : "quick";
+                callbacks.onTabFocused(tabKind, label, color, leftIcons.indexOf(v), v);
             } else if (activeLabelTarget == v) {
                 hideLabelNow();
             }

@@ -658,6 +658,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 @Override public void onAddAccount() { openSystemAddAccount(); }
                 @Override public void onManageAccounts() { openSystemAccounts(); }
                 @Override public void onNetwork() { panelOpener = getCurrentFocus(); openNetworkPill(); }
+                @Override public HomeShell.NetworkState networkState() { return readHomeNetworkState(); }
+                @Override public void onAudioOutput() {
+                    panelOpener = getCurrentFocus();
+                    openSettingsSubpage(HomeShell.SUB_AUDIO);
+                }
                 @Override public boolean hasInputs() { return hasTvInputs(); }
                 @Override public void onInputs() { panelOpener = getCurrentFocus(); showInputs(); }
                 @Override public List<HomeInputsPane.InputEntry> listInputs() { return buildHomeInputEntries(); }
@@ -828,7 +833,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED) {
             Profiles.ensureFallbackIfEmpty(this);
         }
-        if (homeShell != null) homeShell.refreshProfile();
+        if (homeShell != null) {
+            homeShell.refreshProfile();
+            homeShell.refreshStatus();
+        }
         if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
         switch (tileRefresh.onResume(packagesChangedSinceRebuild())) {
             case REBUILD:
@@ -2392,6 +2400,38 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.invalidate();   // a resume that changes nothing on screen still draws once, so the refresh runs
     }
 
+    private HomeShell.NetworkState readHomeNetworkState() {
+        boolean online = false, wifi = false, ethernet = false;
+        String label = getString(R.string.wifi);
+        try {
+            ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);
+            for (Network net : cm != null ? cm.getAllNetworks() : new Network[0]) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+                if (caps == null) continue;
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue;
+                online = true;
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) ethernet = true;
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifi = true;
+            }
+            if (!online) {
+                label = getString(R.string.offline);
+            } else if (ethernet) {
+                label = getString(R.string.ethernet);
+            } else if (wifi) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                WifiInfo info = wm != null ? wm.getConnectionInfo() : null;
+                String ssid = info != null ? info.getSSID() : null;
+                if (ssid != null) {
+                    ssid = ssid.replace("\"", "").trim();
+                    if (!ssid.isEmpty() && !ssid.contains("unknown") && !ssid.equals("0x")) label = ssid;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return new HomeShell.NetworkState(online, ethernet, wifi, label);
+    }
+
     /** Shows the Wi-Fi network name on the button when we can read it, otherwise the connection type. */
     private void updateWifiLabel() {
         String text = getString(R.string.wifi);
@@ -3917,7 +3957,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void applyProfile() {
         Profiles.Profile p = Profiles.active(this);
         if (p != null) greetingName = p.name;
-        if (homeShell != null) homeShell.refreshProfile();
+        if (homeShell != null) {
+            homeShell.refreshProfile();
+            homeShell.refreshStatus();
+        }
         if (btnProfile != null) {
             if (p != null) {
                 btnProfile.setVisibility(View.VISIBLE);
@@ -4072,7 +4115,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (!Profiles.syncGoogleAccounts(this)) {
                 Profiles.ensureFallbackIfEmpty(this);
             }
-            if (homeShell != null) homeShell.refreshProfile();
+            if (homeShell != null) {
+            homeShell.refreshProfile();
+            homeShell.refreshStatus();
+        }
         }
     }
 

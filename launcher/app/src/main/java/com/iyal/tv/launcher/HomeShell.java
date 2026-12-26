@@ -30,11 +30,27 @@ final class HomeShell {
     static final int SUB_UPDATE = 5;
     static final int SUB_ABOUT = 6;
 
+    static final class NetworkState {
+        final boolean online;
+        final boolean ethernet;
+        final boolean wifi;
+        final String label;
+
+        NetworkState(boolean online, boolean ethernet, boolean wifi, String label) {
+            this.online = online;
+            this.ethernet = ethernet;
+            this.wifi = wifi;
+            this.label = label;
+        }
+    }
+
     interface Actions {
         void onSwitchProfile(Profiles.Profile profile);
         void onAddAccount();
         void onManageAccounts();
         void onNetwork();
+        NetworkState networkState();
+        void onAudioOutput();
         boolean hasInputs();
         void onInputs();
         java.util.List<HomeInputsPane.InputEntry> listInputs();
@@ -63,6 +79,8 @@ final class HomeShell {
     private final HomeSettingsPane settingsPane;
     private final HomeInputsPane inputsPane;
     private final HomeOptionsDrawer optionsDrawer;
+    private final HomeSearchOverlay searchOverlay;
+    private final HomeNotifOverlay notifOverlay;
     private final HomeSpring spring;
 
     private boolean isTamil;
@@ -233,6 +251,20 @@ final class HomeShell {
                 }
                 actions.onInputs();
             }
+            @Override public void onSearchClicked() {
+                setBackgroundFocusBlocked(true);
+                searchOverlay.open();
+            }
+            @Override public void onNotificationsClicked() {
+                setBackgroundFocusBlocked(true);
+                notifOverlay.open();
+            }
+            @Override public void onWifiClicked() {
+                actions.onNetwork();
+            }
+            @Override public void onAudioOutputClicked() {
+                actions.onAudioOutput();
+            }
             @Override public void onMoreAppsClicked() {
                 appsFromHome = false;
                 gridReturn = GridReturn.MORE_BTN;
@@ -291,6 +323,34 @@ final class HomeShell {
             @Override public void onUninstall(String pkg) { actions.onUninstallApp(pkg); }
         });
         root.addView(optionsDrawer.view(), HomeTheme.matchParent());
+
+        // 7b. Local App & Settings Search overlay
+        searchOverlay = new HomeSearchOverlay(activity, adapter, theme, isTamil,
+                new HomeSearchOverlay.Callbacks() {
+                    @Override public void onAppClicked(int appIndex) { adapter.launchAt(appIndex); }
+                    @Override public void onSystemAction(String settingsAction) { actions.onSystemAction(settingsAction); }
+                    @Override public void onSettingsSubpage(int page) { actions.onSettingsSubpage(page); }
+                    @Override public void onClosed() {
+                        setBackgroundFocusBlocked(false);
+                        if (navBar.searchBtn() != null) navBar.searchBtn().requestFocus();
+                    }
+                });
+        root.addView(searchOverlay.view(), HomeTheme.matchParent());
+
+        // 7c. Notifications & TV health alerts drawer
+        notifOverlay = new HomeNotifOverlay(activity, theme, isTamil,
+                new HomeNotifOverlay.Callbacks() {
+                    @Override public NetworkState networkState() { return actions.networkState(); }
+                    @Override public void onOpenSystemAction(String action) { actions.onSystemAction(action); }
+                    @Override public void onClosed() {
+                        setBackgroundFocusBlocked(false);
+                        if (navBar.notifBtn() != null) navBar.notifBtn().requestFocus();
+                    }
+                });
+        root.addView(notifOverlay.view(), HomeTheme.matchParent());
+
+        TvNotificationService.setListener(this::updateStatusUi);
+        refreshStatus();
 
         // 8. Synchronized spring driver
         spring = new HomeSpring(new HomeSpring.Listener() {
@@ -354,6 +414,22 @@ final class HomeShell {
                 }
             }
             return true;
+        }
+
+        if (searchOverlay.isOpen()) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                if (up) searchOverlay.close();
+                return true;
+            }
+            return false;
+        }
+
+        if (notifOverlay.isOpen()) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                if (up) notifOverlay.close();
+                return true;
+            }
+            return false;
         }
 
         if (optionsDrawer.isOpen()) {
@@ -491,6 +567,8 @@ final class HomeShell {
             finishMove(false);
             return true;
         }
+        if (searchOverlay.handleBack()) return true;
+        if (notifOverlay.handleBack()) return true;
         if (optionsDrawer.isOpen()) {
             optionsDrawer.close();
             return true;
@@ -553,6 +631,9 @@ final class HomeShell {
         appsOverlay.rebuild(adapter);
         appsDirty = false;
         optionsDrawer.syncLocale(isTamil);
+        searchOverlay.syncLocale(isTamil);
+        notifOverlay.syncLocale(isTamil);
+        refreshStatus();
         settingsPane.rebuild(isTamil, navBar.settingsBtn());
         if (actions.hasInputs()) inputsPane.rebuild(navBar.inputsBtn(), isTamil);
         else inputsPane.syncLocale(isTamil);
@@ -587,6 +668,26 @@ final class HomeShell {
         if (mode == Mode.PROFILE) profilePane.rebuild(navBar.profileBtn(), isTamil);
     }
 
+    void refreshStatus() {
+        TvNotificationService.refreshNow(activity);
+        updateStatusUi();
+    }
+
+    private void updateStatusUi() {
+        navBar.refreshNetwork(actions.networkState());
+        navBar.setNotifCount(notifOverlay.alertCount());
+        notifOverlay.refreshIfOpen();
+    }
+
+    private void setBackgroundFocusBlocked(boolean blocked) {
+        int val = blocked ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
+        navBar.view().setDescendantFocusability(val);
+        appsOverlay.view().setDescendantFocusability(blocked ? val : (mode == Mode.APPS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
+        settingsPane.view().setDescendantFocusability(blocked ? val : (mode == Mode.SETTINGS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
+        inputsPane.view().setDescendantFocusability(blocked ? val : (mode == Mode.INPUTS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
+        profilePane.view().setDescendantFocusability(blocked ? val : (mode == Mode.PROFILE ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
+    }
+
     void refreshApps() {
         View curFocus = activity.getCurrentFocus();
         int restorePinnedIdx = curFocus != null ? navBar.pinnedIndexOf(curFocus) : -1;
@@ -598,7 +699,7 @@ final class HomeShell {
         appsOverlay.rebuild(adapter);
         appsDirty = false;
         hero.rebuildDots(navBar.dotCount(),
-                navBar.leftCount() + Math.min(focusedAppIndex, Math.max(0, Math.min(HomeTheme.PINNED_COUNT, adapter.appCount()) - 1)));
+                navBar.leftCount() + Math.min(focusedAppIndex, Math.max(0, Math.min(HomeTheme.DOCK_PINNED_COUNT, adapter.appCount()) - 1)));
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                 inputsPane.firstTile(), appsOverlay.firstStripTile());
 
@@ -1004,7 +1105,7 @@ final class HomeShell {
     }
 
     private void showHeroApp(int index, boolean animate) {
-        int activeDot = index < HomeTheme.PINNED_COUNT ? (navBar.leftCount() + index) : -1;
+        int activeDot = index < HomeTheme.DOCK_PINNED_COUNT ? (navBar.leftCount() + index) : -1;
         hero.showApp(adapter, index, navBar.dotCount(), activeDot, animate);
     }
 
