@@ -318,6 +318,23 @@ final class HomeTheme {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
+    /**
+     * Smooth satin-champagne bevel shader matching live Fire TV (ftv_motion_ref.mp4 f093)
+     * and drawContentWithAnimatedBorder: single continuous tilted LinearGradient with zero
+     * choppy SweepGradient dark/bright bands.
+     */
+    static Shader createBevelShader(float left, float top, float right, float bottom) {
+        float h = bottom - top;
+        return new LinearGradient(
+                left, top + h * 0.14f, right, bottom - h * 0.14f,
+                new int[]{
+                        0xFF66625C, 0xFF9E978D, 0xFFD9CDBA, 0xFFF3E4D0,
+                        0xFFD9CDBA, 0xFF9E978D, 0xFF66625C
+                },
+                new float[]{0f, 0.24f, 0.42f, 0.50f, 0.58f, 0.76f, 1f},
+                Shader.TileMode.CLAMP);
+    }
+
     /** Brushed metallic bevel frame cached once into a Bitmap per card size. */
     static final class BevelFrameDrawable extends Drawable {
         private final float radius;
@@ -371,13 +388,7 @@ final class HomeTheme {
                     w - stroke * 0.9f, h - stroke * 0.9f,
                     Math.max(1f, radius - stroke * 0.7f), Math.max(1f, radius - stroke * 0.7f),
                     Path.Direction.CW);
-            bevel.setShader(new SweepGradient(
-                    w * 0.5f, h * 0.5f,
-                    new int[]{
-                            BORDER_END, BORDER_START, 0xFFE3D5BE, BORDER_START,
-                            BORDER_END, BORDER_START, 0xFFEBDDC7, 0xFF8A8378, BORDER_END
-                    },
-                    new float[]{0f, 0.12f, 0.26f, 0.40f, 0.50f, 0.62f, 0.78f, 0.89f, 1f}));
+            bevel.setShader(createBevelShader(0f, 0f, w, h));
 
             int sc = c.save();
             c.clipOutPath(innerCut);

@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.SweepGradient;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.Choreographer;
@@ -359,13 +358,7 @@ final class HomeExpandingStrip {
             Paint bevel = new Paint(Paint.ANTI_ALIAS_FLAG);
             bevel.setStyle(Paint.Style.STROKE);
             bevel.setStrokeWidth(drawStroke);
-            bevel.setShader(new SweepGradient(
-                    bw * 0.5f, bh * 0.5f,
-                    new int[]{
-                            HomeTheme.BORDER_END, HomeTheme.BORDER_START, 0xFFE3D5BE, HomeTheme.BORDER_START,
-                            HomeTheme.BORDER_END, HomeTheme.BORDER_START, 0xFFEBDDC7, 0xFF8A8378, HomeTheme.BORDER_END
-                    },
-                    new float[]{0f, 0.12f, 0.26f, 0.40f, 0.50f, 0.62f, 0.78f, 0.89f, 1f}));
+            bevel.setShader(HomeTheme.createBevelShader(left, top, right, bottom));
             c.drawRoundRect(new RectF(left + drawHalf, top + drawHalf, right - drawHalf, bottom - drawHalf),
                     radius, radius, bevel);
 
