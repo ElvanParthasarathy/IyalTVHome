@@ -484,11 +484,15 @@ final class HomeAppGrid {
         final Drawable icon = adapter.iconAt(appIndex);
 
         FrameLayout card = new FrameLayout(activity);
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{HomeTheme.darken(accent, 0.85f), HomeTheme.darken(accent, 0.42f)});
-        bg.setCornerRadius(radius);
-        card.setBackground(bg);
+        if (banner == null) {
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    new int[]{HomeTheme.darken(accent, 0.85f), HomeTheme.darken(accent, 0.42f)});
+            bg.setCornerRadius(radius);
+            card.setBackground(bg);
+        } else {
+            card.setBackgroundColor(0xFF1A1A1A);
+        }
         card.setClipToOutline(true);
         card.setOutlineProvider(new ViewOutlineProvider() {
             @Override

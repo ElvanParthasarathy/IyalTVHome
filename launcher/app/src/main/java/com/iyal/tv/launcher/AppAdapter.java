@@ -354,7 +354,118 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         if (banner == null) banner = ri.activityInfo.loadBanner(pm);
         // A square "banner" counts as none: the tile shows the app's icon and name instead of a blur.
-        return banner != null && isBannerShaped(banner.getIntrinsicWidth(), banner.getIntrinsicHeight()) ? banner : null;
+        if (banner == null || !isBannerShaped(banner.getIntrinsicWidth(), banner.getIntrinsicHeight())) {
+            return null;
+        }
+        return flattenRoundedBanner(banner);
+    }
+
+    /**
+     * Some TV apps (e.g. CTx) ship pre-rounded banners with transparent corners that reveal the
+     * card background underneath. Flatten those corners once at load time with the banner's own
+     * median opaque edge color so every tile renders as a clean edge-to-edge 2dp rectangle without
+     * cropping logos. Fully opaque banners pass through untouched with zero extra allocation.
+     */
+    private Drawable flattenRoundedBanner(Drawable banner) {
+        if (banner.getOpacity() == PixelFormat.OPAQUE) return banner;
+        int iw = banner.getIntrinsicWidth();
+        int ih = banner.getIntrinsicHeight();
+        if (iw <= 0 || ih <= 0) return banner;
+
+        // Fast zero-allocation corner check for standard BitmapDrawables
+        if (banner instanceof android.graphics.drawable.BitmapDrawable) {
+            Bitmap src = ((android.graphics.drawable.BitmapDrawable) banner).getBitmap();
+            if (src != null && !src.isRecycled() && src.getConfig() != Bitmap.Config.HARDWARE) {
+                int sw = src.getWidth(), sh = src.getHeight();
+                if (sw >= 4 && sh >= 4 && !hasTransparentCorner(src, sw, sh)) {
+                    return banner;
+                }
+            }
+        }
+
+        // Cap working copy at 640x360 so oversized drawables cannot spike RAM on low-memory sticks.
+        int bw = iw, bh = ih;
+        if (bw > 640 || bh > 360) {
+            float s = Math.min(640f / bw, 360f / bh);
+            bw = Math.max(4, Math.round(bw * s));
+            bh = Math.max(4, Math.round(bh * s));
+        }
+        try {
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            Rect oldBounds = new Rect(banner.getBounds());
+            banner.setBounds(0, 0, bw, bh);
+            banner.draw(c);
+            banner.setBounds(oldBounds);
+
+            if (!hasTransparentCorner(bmp, bw, bh)) {
+                bmp.recycle();
+                return banner;
+            }
+            int fill = sampleOpaqueEdgeColor(bmp, bw, bh);
+            c.drawColor(fill, android.graphics.PorterDuff.Mode.DST_OVER);
+            bmp.setHasAlpha(false);
+            return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
+        } catch (Exception ignored) {
+            return banner;
+        }
+    }
+
+    private static boolean hasTransparentCorner(Bitmap bmp, int w, int h) {
+        int m = Math.min(2, Math.min(w, h) - 1);
+        return Color.alpha(bmp.getPixel(0, 0)) < 250
+                || Color.alpha(bmp.getPixel(w - 1, 0)) < 250
+                || Color.alpha(bmp.getPixel(0, h - 1)) < 250
+                || Color.alpha(bmp.getPixel(w - 1, h - 1)) < 250
+                || Color.alpha(bmp.getPixel(m, m)) < 250
+                || Color.alpha(bmp.getPixel(w - 1 - m, m)) < 250
+                || Color.alpha(bmp.getPixel(m, h - 1 - m)) < 250
+                || Color.alpha(bmp.getPixel(w - 1 - m, h - 1 - m)) < 250;
+    }
+
+    private static int sampleOpaqueEdgeColor(Bitmap bmp, int w, int h) {
+        int maxSamples = 64;
+        int[] rs = new int[maxSamples];
+        int[] gs = new int[maxSamples];
+        int[] bs = new int[maxSamples];
+        int n = 0;
+
+        int xStart = w / 4, xEnd = (w * 3) / 4;
+        int xStep = Math.max(1, (xEnd - xStart) / 16);
+        int yTop = Math.min(1, h - 1), yBot = Math.max(0, h - 2);
+        for (int x = xStart; x <= xEnd && n < maxSamples - 1; x += xStep) {
+            int ct = bmp.getPixel(x, yTop);
+            if (Color.alpha(ct) >= 240) {
+                rs[n] = Color.red(ct); gs[n] = Color.green(ct); bs[n] = Color.blue(ct); n++;
+            }
+            if (n < maxSamples) {
+                int cb = bmp.getPixel(x, yBot);
+                if (Color.alpha(cb) >= 240) {
+                    rs[n] = Color.red(cb); gs[n] = Color.green(cb); bs[n] = Color.blue(cb); n++;
+                }
+            }
+        }
+        int yStart = h / 4, yEnd = (h * 3) / 4;
+        int yStep = Math.max(1, (yEnd - yStart) / 16);
+        int xLeft = Math.min(1, w - 1), xRight = Math.max(0, w - 2);
+        for (int y = yStart; y <= yEnd && n < maxSamples - 1; y += yStep) {
+            int cl = bmp.getPixel(xLeft, y);
+            if (Color.alpha(cl) >= 240) {
+                rs[n] = Color.red(cl); gs[n] = Color.green(cl); bs[n] = Color.blue(cl); n++;
+            }
+            if (n < maxSamples) {
+                int cr = bmp.getPixel(xRight, y);
+                if (Color.alpha(cr) >= 240) {
+                    rs[n] = Color.red(cr); gs[n] = Color.green(cr); bs[n] = Color.blue(cr); n++;
+                }
+            }
+        }
+        if (n == 0) return 0xFF1A1A1A;
+        Arrays.sort(rs, 0, n);
+        Arrays.sort(gs, 0, n);
+        Arrays.sort(bs, 0, n);
+        int mid = n / 2;
+        return Color.rgb(rs[mid], gs[mid], bs[mid]);
     }
 
     /**
