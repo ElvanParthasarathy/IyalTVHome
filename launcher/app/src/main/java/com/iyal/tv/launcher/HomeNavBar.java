@@ -265,7 +265,7 @@ final class HomeNavBar {
                     hideLabelNow();
                     clearOtherSelections(v);
                     updateHomeVisual(false, currentFloat);
-                    slideSpotlightTo(v, 1f, true);
+                    fadeSpotlightOut();
                     callbacks.onPinnedFocused(idx, v);
                 } else if (!pinnedRow.hasFocus()) {
                     pinnedRow.setTranslationZ(0f);
