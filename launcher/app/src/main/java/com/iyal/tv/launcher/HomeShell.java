@@ -82,6 +82,7 @@ final class HomeShell {
     private boolean appsDirty = true;
     private boolean movingMode = false;
     private String movingKey = null;
+    private int moveOrigin = -1;
     private long lastNavSoundMs = 0L;
 
     HomeShell(Activity activity, AppAdapter adapter, Actions actions) {
@@ -908,6 +909,8 @@ final class HomeShell {
     }
 
     private void startMove(int appIndex) {
+        if (appIndex < 0 || appIndex >= adapter.movableCount()) return;
+        moveOrigin = appIndex;
         // Reordering is strictly inside Your Apps & Games ONLY.
         // If triggered from Home dock or the apps strip, open Your Apps & Games and move there.
         if (mode != Mode.APPS || !appsOverlay.isShowingFullGrid()) {
@@ -962,6 +965,7 @@ final class HomeShell {
             target.requestFocus();
             appsOverlay.scrollOverflowForApp(idx, true);
             target.post(() -> {
+                if (!movingMode || !target.isAttachedToWindow() || !target.hasFocus()) return;
                 target.animate().scaleX(moveScale).scaleY(moveScale).setDuration(120)
                         .setInterpolator(HomeTheme.EASE_ACCEL_DECEL).start();
                 // Keep alpha=1f so offscreen layer clipping never cuts off the negative-margin bevel!
@@ -981,7 +985,13 @@ final class HomeShell {
         String key = movingKey;
         movingMode = false;
         movingKey = null;
-        if (save) actions.onSaveOrder();
+        if (save) {
+            actions.onSaveOrder();
+        } else {
+            // Each step moves just this entry, preserving the order of all others.
+            adapter.move(adapter.positionOf(key), moveOrigin);
+        }
+        moveOrigin = -1;
         appsOverlay.showMoveHint(false, isTamil);
         refreshApps();
         int idx = adapter.positionOf(key);

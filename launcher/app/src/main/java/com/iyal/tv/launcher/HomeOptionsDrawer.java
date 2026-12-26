@@ -287,7 +287,11 @@ final class HomeOptionsDrawer {
             TextView t = (TextView) v;
             t.setTextColor(f ? 0xFFFFFFFF : HomeTheme.GRAY_50);
             t.animate().cancel();
+            // Focus may arrive during the staggered entrance. Finish the slide
+            // immediately with the focus animation, without reusing its delay.
             t.animate()
+                    .setStartDelay(0L)
+                    .translationY(0f)
                     .scaleX(f ? 1f : UNFOCUSED_SCALE)
                     .scaleY(f ? 1f : UNFOCUSED_SCALE)
                     .alpha(f ? 1f : UNFOCUSED_ALPHA)
