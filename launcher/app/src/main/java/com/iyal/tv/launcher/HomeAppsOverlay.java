@@ -44,9 +44,9 @@ final class HomeAppsOverlay {
     private final FrameLayout root;
 
     private static final float HOME_STRIP_SHIFT_DP = 9.75f;
-    private static final float HOME_ACTION_TUCK_DP = 47.5f;
+    private static final float HOME_ACTION_TUCK_DP = 38.0f;
     private static final float ACTION_REST_TOP_DP = 224f;
-    private static final float ACTION_ROW_GAP_DP = 10f;
+    private static final float ACTION_ROW_GAP_DP = 12f;
     private static final float HEADER_HEIGHT_DP = 24f;
     private static final float CONTENT_TOP_DP = 283f;
     private static final float BEVEL_SHADOW_PAD_DP = 20f;
@@ -387,7 +387,7 @@ final class HomeAppsOverlay {
         int yagCols = HomeTheme.PINNED_COUNT;
         int trayW = activity.getResources().getDisplayMetrics().widthPixels - trayMargin * 2;
         int trayPad = theme.dp(26);
-        int yagGap = theme.dp(HomeTheme.GRID_GAP_DP);
+        int yagGap = theme.dp(HomeTheme.YAG_GAP_DP);
         int yagTileW = (trayW - trayPad * 2 - yagGap * (yagCols - 1)) / yagCols;
         int yagTileH = Math.round(yagTileW * 9f / 16f);
         this.fullGridTileH = yagTileH;
@@ -868,7 +868,7 @@ final class HomeAppsOverlay {
         int trayW = activity.getResources().getDisplayMetrics().widthPixels - trayMargin * 2;
         int trayPad = theme.dp(26);
         int yagAvailW = trayW - trayPad * 2;
-        int yagGap = theme.dp(HomeTheme.GRID_GAP_DP);
+        int yagGap = theme.dp(HomeTheme.YAG_GAP_DP);
         int yagTileW = (yagAvailW - yagGap * (yagCols - 1)) / yagCols;
         int yagTileH = Math.round(yagTileW * 9f / 16f);
 

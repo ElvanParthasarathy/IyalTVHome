@@ -63,7 +63,8 @@ final class HomeTheme {
     static final int PINNED_GAP_DP = 4;
     static final int PINNED_COUNT = 6;
     static final int GRID_COLS = 5;
-    static final int GRID_GAP_DP = 4;
+    static final int GRID_GAP_DP = 12;
+    static final int YAG_GAP_DP = 10;
     static final float PINNED_RADIUS_DP = 6.0f;
     static final float CARD_RADIUS_DP = 8.0f;
     static final float BEVEL_OUTER_RADIUS_DP = 10.5f;
