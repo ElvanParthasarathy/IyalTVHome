@@ -102,7 +102,7 @@ final class AppUpdateChecker {
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject a = assets.optJSONObject(i);
-                    if (a != null && a.optString("name", "").toLowerCase().endsWith(".apk")) {
+                    if (a != null && matchesBuild(a.optString("name", ""), BuildConfig.GOOGLE_ACCOUNTS_ENABLED)) {
                         apkUrl = a.optString("browser_download_url", "");
                         break;
                     }
@@ -116,6 +116,15 @@ final class AppUpdateChecker {
         } finally {
             conn.disconnect();
         }
+    }
+
+    // Release names must identify both the launcher and its account variant.
+    static boolean matchesBuild(String asset, boolean google) {
+        String name = asset.toLowerCase(java.util.Locale.ROOT);
+        if (!name.startsWith("iyal") || !name.endsWith(".apk")) return false;
+        boolean fireTv = name.contains("fire");
+        boolean googleTv = name.contains("google");
+        return fireTv != googleTv && googleTv == google;
     }
 
     static boolean isNewer(String remote, String local) {
@@ -172,7 +181,7 @@ final class AppUpdateChecker {
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");
                     conn.disconnect();
-                    if (loc == null || loc.isEmpty()) throw new IllegalStateException("Redirect without location");
+                    if (loc == null || !loc.startsWith("https://")) throw new IllegalStateException("Redirect without location");
                     currentUrl = loc;
                     continue;
                 }
@@ -203,6 +212,12 @@ final class AppUpdateChecker {
             if (target.exists()) target.delete();
             if (!tmp.renameTo(target)) throw new IllegalStateException("Could not save APK");
 
+            android.content.pm.PackageInfo archive = ctx.getPackageManager()
+                    .getPackageArchiveInfo(target.getAbsolutePath(), 0);
+            if (archive == null || !ctx.getPackageName().equals(archive.packageName)) {
+                target.delete();
+                throw new IllegalStateException("Unexpected update package");
+            }
             Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", target);
             Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(uri, "application/vnd.android.package-archive");

@@ -97,6 +97,11 @@ final class LauncherSettingsPanel extends LinearLayout {
         pageHint = "";
         int[][] pages = {
             {R.string.about_update_title, R.drawable.ic_tile_update, R.string.update_hint},
+            {R.string.about_app_title, R.drawable.ic_tile_about, R.string.about_hint},
+            {R.string.about_from, R.drawable.ic_tile_account, R.string.about_hint},
+            {R.string.legal_privacy_title, R.drawable.ic_tile_about, R.string.about_hint},
+            {R.string.legal_terms_title, R.drawable.ic_tile_about, R.string.about_hint},
+            {R.string.legal_oss_title, R.drawable.ic_tile_about, R.string.about_hint},
             {R.string.about_title, R.drawable.ic_tile_about, R.string.about_hint},
             {R.string.language_label, R.drawable.ic_tile_globe, R.string.language_hint},
             {R.string.profile_manage_title, R.drawable.ic_tile_account, R.string.profiles_hint},
@@ -159,7 +164,8 @@ final class LauncherSettingsPanel extends LinearLayout {
         if (row != selected) return;
         TextView status = row.findViewById(R.id.status);
         CharSequence body = row.getContentDescription();
-        if (body == null && status.getVisibility() == VISIBLE) body = status.getText();
+        if (body == null && pageHint.length() == 0
+                && status.getVisibility() == VISIBLE) body = status.getText();
         if (body == null || body.length() == 0) body = pageHint;
         if (body.length() == 0) body = ((TextView) row.findViewById(R.id.title)).getText();
         detail.setText(body);
@@ -168,6 +174,15 @@ final class LauncherSettingsPanel extends LinearLayout {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_LEFT) {
+            int direction = key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+            if (detailScroll.canScrollVertically(direction)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    detailScroll.scrollBy(0, direction * dp(240));
+                }
+                return true;
+            }
+        }
         if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
             int direction = key == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1;
             if (event.getAction() == KeyEvent.ACTION_DOWN) {

@@ -15,7 +15,7 @@ android {
         versionName '3.0.0'
         buildConfigField 'boolean', 'IS_PLAY_STORE_BUILD', providers.gradleProperty('playBuild').getOrElse('false')
         buildConfigField 'boolean', 'GOOGLE_ACCOUNTS_ENABLED', providers.gradleProperty('googleAccountsEnabled').getOrElse('true')
-        buildConfigField 'String', 'UPDATE_REPO', '"' + providers.gradleProperty('updateRepo').getOrElse('ElvanParthasarathy/Iyal-TV-Home') + '"'
+        buildConfigField 'String', 'UPDATE_REPO', '"' + providers.gradleProperty('updateRepo').getOrElse('ElvanParthasarathy/Nyekil-TV-Home') + '"'
     }
 
     buildFeatures {

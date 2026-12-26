@@ -4629,16 +4629,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             String[] f = facts[i];
             View row = addMenuRow(rows, popup, icons[i], f[0], () -> {}, false);
             row.getLayoutParams().height = h;
-            setRowStatus(row, f[1]);
+            row.setContentDescription(f[1]);
         }
     }
 
     private void fillDeveloperRows(View panel, PopupWindow popup) {
-        LinearLayout rows = panel.findViewById(R.id.rows);
-        ((SidePopup) popup).backHandler = () -> {
-            pageReturnIndex = aboutReturnIndex;
-            swapPanelContent(panel, getString(R.string.about_title), false, () -> fillAboutRows(panel, popup));
-        };
         fillLegalRows(panel, popup, new String[][]{
                 {getString(R.string.about_designer), getString(R.string.about_designer_value)},
                 {getString(R.string.about_from), getString(R.string.about_dev_bio)},
