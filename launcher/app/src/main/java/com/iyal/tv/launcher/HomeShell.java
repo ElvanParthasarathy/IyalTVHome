@@ -292,10 +292,6 @@ final class HomeShell {
             }
             @Override public void onMoreInfo(String pkg) { actions.onAppInfo(pkg); }
             @Override public void onUninstall(String pkg) { actions.onUninstallApp(pkg); }
-            @Override public void onRestoreFocus(int appIndex) {
-                View restore = mode == Mode.APPS ? appsOverlay.tileAt(appIndex) : tileOnHome(appIndex);
-                if (restore != null) restore.requestFocus();
-            }
         });
         root.addView(optionsDrawer.view(), HomeTheme.matchParent());
 
@@ -895,6 +891,9 @@ final class HomeShell {
 
     private void openOptions(int appIndex) {
         if (appIndex < 0 || appIndex >= adapter.appCount()) return;
+        View source = mode == Mode.APPS ? appsOverlay.tileAt(appIndex) : tileOnHome(appIndex);
+        // A Menu press on a navigation icon must not act on the last app visited.
+        if (source == null || !source.hasFocus()) return;
         String pkg = adapter.packageAt(appIndex);
         boolean canUninstall = false;
         if (pkg != null) {
@@ -905,7 +904,7 @@ final class HomeShell {
             } catch (Exception ignored) {}
         }
         boolean showMoveToFront = (mode == Mode.APPS);
-        optionsDrawer.open(appIndex, pkg, showMoveToFront, canUninstall, isTamil);
+        optionsDrawer.open(source, appIndex, pkg, showMoveToFront, canUninstall, isTamil);
     }
 
     private void startMove(int appIndex) {

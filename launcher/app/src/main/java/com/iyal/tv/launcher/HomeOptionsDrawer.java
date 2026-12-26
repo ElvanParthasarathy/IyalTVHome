@@ -35,7 +35,6 @@ final class HomeOptionsDrawer {
         void onMoveToFront(int appIndex);
         void onMoreInfo(String pkg);
         void onUninstall(String pkg);
-        void onRestoreFocus(int appIndex);
     }
 
     private static final float GRADIENT_W_DP = 558f;
@@ -60,7 +59,7 @@ final class HomeOptionsDrawer {
     private final LinearLayout list;
     private View firstItem;
     private boolean open = false;
-    private int appIndex = -1;
+    private View sourceTile;
 
     HomeOptionsDrawer(Activity activity, HomeTheme theme, boolean isTamil, Callbacks callbacks) {
         this.activity = activity;
@@ -152,34 +151,36 @@ final class HomeOptionsDrawer {
         header.setText(isTamil ? "விருப்பங்கள்" : "OPTIONS");
     }
 
-    void open(int idx, String pkg, boolean showMoveToFront, boolean showUninstall, boolean isTamil) {
+    void open(View source, int idx, String pkg, boolean showMoveToFront, boolean showUninstall, boolean isTamil) {
         this.open = true;
-        this.appIndex = idx;
+        // Keep the originating tile visually selected while the drawer owns D-pad focus.
+        sourceTile = source;
+        sourceTile.setSelected(true);
         list.removeAllViews();
         firstItem = null;
 
         addOption(isTamil ? "நகர்த்து" : "Move", () -> {
-            closeWithoutRestore();
+            close();
             callbacks.onMove(idx);
         });
         if (showMoveToFront && idx > 0) {
             addOption(isTamil ? "முதலில் வை" : "Move to front", () -> {
-                closeWithoutRestore();
+                close();
                 callbacks.onMoveToFront(idx);
             });
         }
         addOption(isTamil ? "திற" : "Open", () -> {
-            closeWithoutRestore();
+            close();
             callbacks.onOpen(idx);
         });
         if (pkg != null) {
             addOption(isTamil ? "மேலும் தகவல்" : "More Info", () -> {
-                closeWithoutRestore();
+                close();
                 callbacks.onMoreInfo(pkg);
             });
             if (showUninstall) {
                 addOption(isTamil ? "நீக்கு" : "Uninstall", () -> {
-                    closeWithoutRestore();
+                    close();
                     callbacks.onUninstall(pkg);
                 });
             }
@@ -253,13 +254,10 @@ final class HomeOptionsDrawer {
 
     void close() {
         if (!open) return;
-        int restoreIdx = appIndex;
-        closeWithoutRestore();
-        callbacks.onRestoreFocus(restoreIdx);
-    }
-
-    private void closeWithoutRestore() {
         open = false;
+        sourceTile.setSelected(false);
+        if (sourceTile.isAttachedToWindow()) sourceTile.requestFocus();
+        sourceTile = null;
         root.animate().cancel();
         root.animate().alpha(0f).setDuration(120L).withEndAction(() -> {
             if (!open) root.setVisibility(View.GONE);

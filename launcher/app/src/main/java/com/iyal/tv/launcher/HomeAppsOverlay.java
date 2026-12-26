@@ -1035,7 +1035,7 @@ final class HomeAppsOverlay {
                 callbacks.onAppFocused(appIdx);
             } else {
                 v.post(() -> {
-                    if (!stripRow.hasFocus()) stripExpander.clearFocus(true);
+                    if (!v.isSelected() && !stripRow.hasFocus()) stripExpander.clearFocus(true);
                 });
             }
         });

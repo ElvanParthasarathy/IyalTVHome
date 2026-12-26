@@ -432,6 +432,7 @@ final class HomeAppGrid {
         final float fScale = anchorLeft ? STRIP_FOCUS_SCALE : centerFocusScale;
         final boolean pushSideways = anchorLeft || centerFocusScale < 1.2f;
         outer.setOnFocusChangeListener((v, f) -> {
+            if (!f && v.isSelected()) return;
             if (anchorLeft) {
                 v.setPivotX(0f);
                 v.setPivotY(v.getHeight() * 0.5f);

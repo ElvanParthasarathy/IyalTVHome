@@ -245,6 +245,7 @@ final class HomeNavBar {
             card.setClickable(true);
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
+                if (!f && v.isSelected()) return;
                 v.animate().scaleX(f ? 1.20f : 1f).scaleY(f ? 1.20f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                         .setInterpolator(HomeTheme.EASE).start();
