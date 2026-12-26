@@ -251,7 +251,7 @@ final class HomeNavBar {
                     hideLabelNow();
                     updateHomeVisual(false, currentFloat);
                     updateSettingsVisual(false);
-                    slideSpotlightTo(null, 0f, true);
+                    slideSpotlightTo(v, 1f, true);
                     callbacks.onPinnedFocused(idx, v);
                 }
             });
