@@ -69,6 +69,8 @@ final class HomeTheme {
     static final float PINNED_RADIUS_DP = 8.0f;
     static final float CARD_RADIUS_DP = 8.0f;
     static final float BEVEL_OUTER_RADIUS_DP = 10.5f;
+    static final float SETTINGS_CARD_RADIUS_DP = 2.0f;
+    static final float SETTINGS_BEVEL_RADIUS_DP = 4.0f;
     static final float EXPANDING_BEVEL_OUTER_RADIUS_DP = 13.0f;
     static final int HERO_DOTS_Y_DP = 218;
     static final int PROFILE_AVATAR_DP = 104;

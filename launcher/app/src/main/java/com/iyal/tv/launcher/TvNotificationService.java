@@ -210,15 +210,19 @@ public final class TvNotificationService extends NotificationListenerService {
             String pkg = sbn.getPackageName();
             if (selfPkg.equals(pkg)) continue;
 
-            // Keep clearable notifications plus high/error/system-alert ongoing notifications.
+            // Keep all real Android notifications (clearable + real system/USB/error alerts),
+            // skipping only silent media-playback transport controls and empty entries.
             String cat = n.category;
+            String ch = android.os.Build.VERSION.SDK_INT >= 26 ? n.getChannelId() : "";
+            if (Notification.CATEGORY_TRANSPORT.equals(cat)
+                    || "MediaPlayback".equals(ch)
+                    || "com.amazon.alexa.externalmediaplayer.fireos".equals(pkg)) {
+                continue;
+            }
             boolean isAlert = Notification.CATEGORY_ERROR.equals(cat)
                     || Notification.CATEGORY_SYSTEM.equals(cat);
-            boolean keepOngoing = isAlert
-                    || Notification.CATEGORY_STATUS.equals(cat)
-                    || Notification.CATEGORY_RECOMMENDATION.equals(cat)
-                    || n.priority >= Notification.PRIORITY_HIGH;
-            if (!sbn.isClearable() && !keepOngoing) continue;
+            boolean isSystemAndroid = "android".equals(pkg);
+            if (!sbn.isClearable() && !isAlert && !isSystemAndroid) continue;
 
             Bundle ex = n.extras;
             String title = ex != null ? str(ex.getCharSequence(Notification.EXTRA_TITLE)) : "";

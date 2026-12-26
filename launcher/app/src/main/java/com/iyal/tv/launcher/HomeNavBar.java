@@ -159,20 +159,6 @@ final class HomeNavBar {
         bar.addView(profileBtn);
         leftIcons.add(profileBtn);
 
-        homeBtn = makeHomeButton();
-        homeBtn.setId(View.generateViewId());
-        bar.addView(homeBtn);
-        leftIcons.add(homeBtn);
-
-        if (callbacks.hasInputs()) {
-            inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
-                    isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
-                    theme.dp(INPUTS_ICON_BOX_DP), callbacks::onInputsClicked);
-            inputsBtn.setId(View.generateViewId());
-            bar.addView(inputsBtn);
-            leftIcons.add(inputsBtn);
-        }
-
         searchBtn = makeQuickIcon(R.drawable.ic_search_nav,
                 isTamil ? "தேடல்" : "Search", 0xFF2C3E50,
                 theme.dp(ICON_BOX_DP), callbacks::onSearchClicked);
@@ -208,12 +194,26 @@ final class HomeNavBar {
         bar.addView(wifiBtn);
         leftIcons.add(wifiBtn);
 
+        if (callbacks.hasInputs()) {
+            inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
+                    isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
+                    theme.dp(INPUTS_ICON_BOX_DP), callbacks::onInputsClicked);
+            inputsBtn.setId(View.generateViewId());
+            bar.addView(inputsBtn);
+            leftIcons.add(inputsBtn);
+        }
+
         btBtn = makeQuickIcon(R.drawable.ic_bt_nav,
                 isTamil ? "ஒலி வெளியீடு" : "Audio output", 0xFF2F3A52,
                 theme.dp(ICON_BOX_DP), callbacks::onAudioOutputClicked);
         btBtn.setId(View.generateViewId());
         bar.addView(btBtn);
         leftIcons.add(btBtn);
+
+        homeBtn = makeHomeButton();
+        homeBtn.setId(View.generateViewId());
+        bar.addView(homeBtn);
+        leftIcons.add(homeBtn);
 
         bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
 

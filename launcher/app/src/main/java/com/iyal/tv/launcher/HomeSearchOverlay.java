@@ -27,15 +27,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Local offline App & Settings quick-search overlay matching the #1A1A1A / Elvan Sans TV style.
- * Zero network calls, instant filtering, DPAD straight from search input into matching app tiles.
+ * Inline offline App & Settings search pane matching HomeSettingsPane's exact
+ * HomeSpring + floating pill motion (topMargin = NAV_PILL_BOTTOM_DP).
  */
 final class HomeSearchOverlay {
     interface Callbacks {
         void onAppClicked(int appIndex);
         void onSystemAction(String settingsAction);
         void onSettingsSubpage(int page);
-        void onClosed();
+        void onItemFocused();
+        void onRequestUp();
     }
 
     private static final class QuickShortcut {
@@ -65,11 +66,10 @@ final class HomeSearchOverlay {
     private final ScrollView scroll;
     private final LinearLayout resultsCol;
     private final List<QuickShortcut> shortcuts = new ArrayList<>();
+    private final int restOffset;
 
     private boolean isTamil;
-    private boolean open = false;
     private View firstResultTile;
-    private View backButton;
 
     HomeSearchOverlay(Activity activity, AppAdapter adapter, HomeTheme theme,
                       boolean isTamil, Callbacks callbacks) {
@@ -78,45 +78,22 @@ final class HomeSearchOverlay {
         this.theme = theme;
         this.isTamil = isTamil;
         this.callbacks = callbacks;
+        this.restOffset = theme.dp(HomeTheme.DOCK_REST_Y_DP - HomeTheme.DOCK_FLOAT_Y_DP);
 
         int sidePad = theme.dp(HomeTheme.SIDE_PAD_DP);
 
         root = new FrameLayout(activity);
-        root.setBackgroundColor(HomeTheme.BG_BASE);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
         root.setVisibility(View.GONE);
         root.setAlpha(0f);
-        root.setClickable(true);
-        root.setFocusable(false);
-        root.setTranslationZ(90f * theme.d);
-        root.setElevation(90f * theme.d);
 
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setClipChildren(false);
         shell.setClipToPadding(false);
-        shell.setPadding(sidePad, theme.dp(34), sidePad, theme.dp(24));
+        shell.setPadding(sidePad, theme.dp(20), sidePad, theme.dp(18));
         root.addView(shell, HomeTheme.matchParent());
-
-        // Header row: back button + title
-        LinearLayout topRow = new LinearLayout(activity);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView heading = new TextView(activity);
-        heading.setText(isTamil ? "தேடல்" : "Search");
-        heading.setTag("search_heading");
-        heading.setTextColor(HomeTheme.GRAY_50);
-        heading.setTextSize(26f);
-        heading.setTypeface(theme.fontMedium);
-        topRow.addView(heading, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView closeBtn = makePillButton(isTamil ? "மூடு" : "Close", this::close);
-        closeBtn.setTag("search_close");
-        backButton = closeBtn;
-        topRow.addView(closeBtn);
-        shell.addView(topRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Search input box
         LinearLayout box = new LinearLayout(activity);
@@ -126,7 +103,7 @@ final class HomeSearchOverlay {
         GradientDrawable boxBg = new GradientDrawable();
         boxBg.setColor(0xFF2A2A2A);
         boxBg.setCornerRadius(theme.dp(10));
-        boxBg.setStroke(theme.dp(1.5f), 0x44FFFFFF);
+        boxBg.setStroke(theme.dp(1.2f), 0x33FFFFFF);
         box.setBackground(boxBg);
 
         ImageView icon = new ImageView(activity);
@@ -148,8 +125,9 @@ final class HomeSearchOverlay {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         input.setOnFocusChangeListener((v, f) -> {
-            boxBg.setStroke(theme.dp(f ? 2.2f : 1.5f), f ? 0xFFF3E4D0 : 0x44FFFFFF);
+            boxBg.setStroke(theme.dp(f ? 2.2f : 1.2f), f ? 0xFFF3E4D0 : 0x33FFFFFF);
             icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+            if (f) callbacks.onItemFocused();
         });
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
@@ -180,7 +158,7 @@ final class HomeSearchOverlay {
             }
             if (ev.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_UP) {
                 hideKeyboard();
-                backButton.requestFocus();
+                callbacks.onRequestUp();
                 return true;
             }
             return false;
@@ -191,14 +169,10 @@ final class HomeSearchOverlay {
             input.setText("");
             input.requestFocus();
         });
-        clearBtn.setTag("search_clear");
         clearBtn.setVisibility(View.GONE);
         box.addView(clearBtn);
-
-        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(50));
-        boxLp.topMargin = theme.dp(16);
-        shell.addView(box, boxLp);
+        shell.addView(box, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(48)));
 
         sectionHint = new TextView(activity);
         sectionHint.setTextColor(0x99DADADA);
@@ -206,11 +180,13 @@ final class HomeSearchOverlay {
         sectionHint.setTypeface(theme.fontMedium);
         LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        shLp.topMargin = theme.dp(18);
-        shLp.bottomMargin = theme.dp(8);
+        shLp.topMargin = theme.dp(16);
+        shLp.bottomMargin = theme.dp(6);
         shell.addView(sectionHint, shLp);
 
         scroll = new ScrollView(activity);
+        scroll.setFocusable(false);
+        scroll.setFocusableInTouchMode(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setClipChildren(false);
@@ -219,13 +195,14 @@ final class HomeSearchOverlay {
         resultsCol.setOrientation(LinearLayout.VERTICAL);
         resultsCol.setClipChildren(false);
         resultsCol.setClipToPadding(false);
-        resultsCol.setPadding(theme.dp(4), theme.dp(6), theme.dp(4), theme.dp(24));
+        resultsCol.setPadding(theme.dp(2), theme.dp(6), theme.dp(2), theme.dp(24));
         scroll.addView(resultsCol, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         shell.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         buildShortcuts();
+        renderResults("");
     }
 
     private void buildShortcuts() {
@@ -253,48 +230,48 @@ final class HomeSearchOverlay {
     }
 
     FrameLayout view() { return root; }
-    boolean isOpen() { return open; }
+    View inputView() { return input; }
+    ScrollView scrollView() { return scroll; }
+
+    void setActive(boolean active) {
+        root.setDescendantFocusability(active
+                ? ViewGroup.FOCUS_AFTER_DESCENDANTS
+                : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        if (!active) hideKeyboard();
+    }
+
+    void applyFloat(float progress) {
+        root.setTranslationY((1f - progress) * restOffset);
+        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.scrollTo(0, 0);
+    }
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
-        View h = root.findViewWithTag("search_heading");
-        if (h instanceof TextView) ((TextView) h).setText(isTamil ? "தேடல்" : "Search");
-        View c = root.findViewWithTag("search_close");
-        if (c instanceof TextView) ((TextView) c).setText(isTamil ? "மூடு" : "Close");
         clearBtn.setText(isTamil ? "அழி" : "Clear");
         input.setHint(isTamil ? "செயலிகள் அல்லது அமைப்புகளைத் தேடு..." : "Search apps or settings...");
-        if (open) renderResults(input.getText() == null ? "" : input.getText().toString());
+        renderResults(input.getText() == null ? "" : input.getText().toString());
     }
 
-    void open() {
-        open = true;
+    void refreshApps() {
+        renderResults(input.getText() == null ? "" : input.getText().toString());
+    }
+
+    void prepareForOpen() {
         input.setText("");
         renderResults("");
-        root.setVisibility(View.VISIBLE);
-        root.animate().cancel();
-        root.setAlpha(0f);
-        root.animate().alpha(1f).setDuration(180).setInterpolator(HomeTheme.EASE).start();
-        root.post(() -> {
-            input.requestFocus();
-            showKeyboard();
-        });
     }
 
-    void close() {
-        if (!open) return;
-        open = false;
-        hideKeyboard();
-        root.animate().cancel();
-        root.animate().alpha(0f).setDuration(140).withEndAction(() -> {
-            root.setVisibility(View.GONE);
-            callbacks.onClosed();
-        }).start();
+    void focusInput(boolean showIme) {
+        input.requestFocus();
+        if (showIme) showKeyboard();
     }
 
-    boolean handleBack() {
-        if (!open) return false;
-        close();
-        return true;
+    void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        } catch (Exception ignored) {
+        }
     }
 
     private void renderResults(String rawQuery) {
@@ -342,13 +319,12 @@ final class HomeSearchOverlay {
         }
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels
-                - theme.dp(HomeTheme.SIDE_PAD_DP * 2) - theme.dp(8);
+                - theme.dp(HomeTheme.SIDE_PAD_DP * 2) - theme.dp(4);
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
         int cols = HomeTheme.GRID_COLS;
         int tileW = (availW - gap * (cols - 1)) / cols;
         int tileH = Math.round(tileW * 9f / 16f);
 
-        // App grid
         LinearLayout row = null;
         int col = 0;
         for (int idx = 0; idx < startsWith.size(); idx++) {
@@ -386,9 +362,10 @@ final class HomeSearchOverlay {
                 v.animate().scaleX(f ? 1.07f : 1f).scaleY(f ? 1.07f : 1f)
                         .setDuration(f ? 180 : 100).setInterpolator(HomeTheme.EASE).start();
                 v.setTranslationZ(f ? 6f * theme.d : 0f);
+                if (f) callbacks.onItemFocused();
             });
             tile.setOnClickListener(v -> {
-                close();
+                hideKeyboard();
                 callbacks.onAppClicked(appIndex);
             });
             if (firstResultTile == null) firstResultTile = tile;
@@ -422,7 +399,6 @@ final class HomeSearchOverlay {
             }
         }
 
-        // Settings quick-match row (only when searching)
         if (!matchedShortcuts.isEmpty()) {
             TextView sHdr = new TextView(activity);
             sHdr.setText(isTamil ? "அமைப்புகள்" : "Settings");
@@ -449,9 +425,10 @@ final class HomeSearchOverlay {
                 item.setOnFocusChangeListener((v, f) -> {
                     bg.setColor(f ? 0xFF3E3E3E : 0xFF2A2A2A);
                     bg.setStroke(theme.dp(f ? 2 : 0), f ? 0xFFF3E4D0 : Color.TRANSPARENT);
+                    if (f) callbacks.onItemFocused();
                 });
                 item.setOnClickListener(v -> {
-                    close();
+                    hideKeyboard();
                     s.action.run();
                 });
 
@@ -482,18 +459,19 @@ final class HomeSearchOverlay {
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(HomeTheme.GRAY_50);
-        btn.setTextSize(14f);
+        btn.setTextSize(13f);
         btn.setTypeface(theme.fontMedium);
         btn.setFocusable(true);
         btn.setClickable(true);
-        btn.setPadding(theme.dp(18), theme.dp(8), theme.dp(18), theme.dp(8));
+        btn.setPadding(theme.dp(16), theme.dp(7), theme.dp(16), theme.dp(7));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xFF383838);
-        bg.setCornerRadius(theme.dp(18));
+        bg.setCornerRadius(theme.dp(16));
         btn.setBackground(bg);
         btn.setOnFocusChangeListener((v, f) -> {
             bg.setColor(f ? 0xFFF0F0F0 : 0xFF383838);
             btn.setTextColor(f ? 0xFF1A1A1A : HomeTheme.GRAY_50);
+            if (f) callbacks.onItemFocused();
         });
         btn.setOnClickListener(v -> onClick.run());
         return btn;
@@ -503,14 +481,6 @@ final class HomeSearchOverlay {
         try {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void hideKeyboard() {
-        try {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
         } catch (Exception ignored) {
         }
     }

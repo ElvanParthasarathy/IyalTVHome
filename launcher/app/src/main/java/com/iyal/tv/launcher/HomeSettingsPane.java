@@ -213,15 +213,17 @@ final class HomeSettingsPane {
         inner.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
         inner.setPadding(theme.dp(10), theme.dp(compact ? 12 : 24), theme.dp(10), theme.dp(8));
 
+        float cardRadius = (compact ? HomeTheme.CARD_RADIUS_DP : HomeTheme.SETTINGS_CARD_RADIUS_DP) * theme.d;
+        float bevelRadius = (compact ? HomeTheme.BEVEL_OUTER_RADIUS_DP : HomeTheme.SETTINGS_BEVEL_RADIUS_DP) * theme.d;
         GradientDrawable restBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
-        restBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
+        restBg.setCornerRadius(cardRadius);
         restBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x16FFFFFF);
         GradientDrawable focusBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF525252, 0xFF333333});
-        focusBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
+        focusBg.setCornerRadius(cardRadius);
         focusBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x2AFFFFFF);
         inner.setBackground(restBg);
         outer.addView(inner, HomeTheme.matchParent());
@@ -262,7 +264,7 @@ final class HomeSettingsPane {
         View bevel = new View(activity);
         int bp = theme.dp(3.4f);
         bevel.setBackground(new HomeTheme.BevelFrameDrawable(
-                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d, 4.0f * theme.d));
+                bevelRadius, 4.0f * theme.d));
         bevel.setAlpha(0f);
         FrameLayout.LayoutParams bLp = HomeTheme.matchParent();
         bLp.setMargins(-bp, -bp, -bp, -bp);

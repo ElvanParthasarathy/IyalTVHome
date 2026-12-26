@@ -62,7 +62,7 @@ final class HomeShell {
         void onUninstallApp(String pkg);
     }
 
-    private enum Mode { HOME, PROFILE, SETTINGS, INPUTS, APPS }
+    private enum Mode { HOME, PROFILE, SETTINGS, INPUTS, SEARCH, NOTIFICATIONS, APPS }
     private enum GridReturn { STRIP, MORE_BTN, HOME_DOCK }
 
     private final Activity activity;
@@ -221,6 +221,10 @@ final class HomeShell {
                     scheduleMode(Mode.SETTINGS);
                 } else if ("inputs".equals(kind) && actions.hasInputs()) {
                     scheduleMode(Mode.INPUTS);
+                } else if (btn == navBar.searchBtn()) {
+                    scheduleMode(Mode.SEARCH);
+                } else if (btn == navBar.notifBtn()) {
+                    scheduleMode(Mode.NOTIFICATIONS);
                 } else {
                     scheduleMode(Mode.HOME);
                 }
@@ -252,12 +256,20 @@ final class HomeShell {
                 actions.onInputs();
             }
             @Override public void onSearchClicked() {
-                setBackgroundFocusBlocked(true);
-                searchOverlay.open();
+                setMode(Mode.SEARCH, true);
+                spring.animateTo(1f);
+                navBar.fadeSpotlightOut();
+                root.post(() -> searchOverlay.focusInput(true));
             }
             @Override public void onNotificationsClicked() {
-                setBackgroundFocusBlocked(true);
-                notifOverlay.open();
+                TvNotificationService.refreshNow(activity);
+                setMode(Mode.NOTIFICATIONS, true);
+                spring.animateTo(1f);
+                navBar.fadeSpotlightOut();
+                root.post(() -> {
+                    View f = notifOverlay.firstFocusable();
+                    if (f != null) f.requestFocus();
+                });
             }
             @Override public void onWifiClicked() {
                 actions.onNetwork();
@@ -324,30 +336,47 @@ final class HomeShell {
         });
         root.addView(optionsDrawer.view(), HomeTheme.matchParent());
 
-        // 7b. Local App & Settings Search overlay
+        // 7b. Inline Search pane (same HomeSpring + floating pill motion as Settings/Inputs)
         searchOverlay = new HomeSearchOverlay(activity, adapter, theme, isTamil,
                 new HomeSearchOverlay.Callbacks() {
                     @Override public void onAppClicked(int appIndex) { adapter.launchAt(appIndex); }
                     @Override public void onSystemAction(String settingsAction) { actions.onSystemAction(settingsAction); }
                     @Override public void onSettingsSubpage(int page) { actions.onSettingsSubpage(page); }
-                    @Override public void onClosed() {
-                        setBackgroundFocusBlocked(false);
-                        if (navBar.searchBtn() != null) navBar.searchBtn().requestFocus();
+                    @Override public void onItemFocused() {
+                        if (mode == Mode.SEARCH) {
+                            spring.animateTo(1f);
+                            navBar.fadeSpotlightOut();
+                        }
+                    }
+                    @Override public void onRequestUp() {
+                        if (mode == Mode.SEARCH && navBar.searchBtn() != null) {
+                            playNavSound(KeyEvent.KEYCODE_DPAD_UP);
+                            navBar.searchBtn().requestFocus();
+                            spring.animateTo(0f);
+                        }
                     }
                 });
-        root.addView(searchOverlay.view(), HomeTheme.matchParent());
+        FrameLayout.LayoutParams srLp = HomeTheme.matchParent();
+        srLp.topMargin = theme.dp(HomeTheme.NAV_PILL_BOTTOM_DP);
+        root.addView(searchOverlay.view(), srLp);
 
-        // 7c. Notifications & TV health alerts drawer
+        // 7c. Inline real Android Notifications pane (same HomeSpring + floating pill motion)
         notifOverlay = new HomeNotifOverlay(activity, theme, isTamil,
                 new HomeNotifOverlay.Callbacks() {
-                    @Override public NetworkState networkState() { return actions.networkState(); }
-                    @Override public void onOpenSystemAction(String action) { actions.onSystemAction(action); }
-                    @Override public void onClosed() {
-                        setBackgroundFocusBlocked(false);
-                        if (navBar.notifBtn() != null) navBar.notifBtn().requestFocus();
+                    @Override public void onItemFocused() {
+                        if (mode == Mode.NOTIFICATIONS) {
+                            spring.animateTo(1f);
+                            navBar.fadeSpotlightOut();
+                        }
                     }
+                    @Override public void onOpenSystemAction(String action) { actions.onSystemAction(action); }
                 });
-        root.addView(notifOverlay.view(), HomeTheme.matchParent());
+        FrameLayout.LayoutParams nfLp = HomeTheme.matchParent();
+        nfLp.topMargin = theme.dp(HomeTheme.NAV_PILL_BOTTOM_DP);
+        root.addView(notifOverlay.view(), nfLp);
+
+        searchOverlay.setActive(false);
+        notifOverlay.setActive(false);
 
         TvNotificationService.setListener(this::updateStatusUi);
         refreshStatus();
@@ -416,22 +445,6 @@ final class HomeShell {
             return true;
         }
 
-        if (searchOverlay.isOpen()) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-                if (up) searchOverlay.close();
-                return true;
-            }
-            return false;
-        }
-
-        if (notifOverlay.isOpen()) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-                if (up) notifOverlay.close();
-                return true;
-            }
-            return false;
-        }
-
         if (optionsDrawer.isOpen()) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
                 if (up) optionsDrawer.close();
@@ -450,7 +463,8 @@ final class HomeShell {
         if (!optionsDrawer.isOpen() && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
                 || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
             View curCheck = activity.getCurrentFocus();
-            if (curCheck == null || curCheck == settingsPane.view() || curCheck == inputsPane.scrollView()) {
+            if (curCheck == null || curCheck == settingsPane.view() || curCheck == inputsPane.scrollView()
+                    || curCheck == searchOverlay.scrollView() || curCheck == notifOverlay.scrollView()) {
                 if (down) {
                     View target = (lastDockFocus != null && lastDockFocus.isAttachedToWindow())
                             ? lastDockFocus : navBar.homeBtn();
@@ -478,6 +492,19 @@ final class HomeShell {
                             if (mode != Mode.INPUTS) setMode(Mode.INPUTS, true);
                             playNavSound(code);
                             inputsPane.firstTile().requestFocus();
+                        } else if (cur == navBar.searchBtn()) {
+                            if (mode != Mode.SEARCH) setMode(Mode.SEARCH, true);
+                            playNavSound(code);
+                            spring.animateTo(1f);
+                            navBar.fadeSpotlightOut();
+                            searchOverlay.focusInput(false);
+                        } else if (cur == navBar.notifBtn()) {
+                            if (mode != Mode.NOTIFICATIONS) setMode(Mode.NOTIFICATIONS, true);
+                            playNavSound(code);
+                            spring.animateTo(1f);
+                            navBar.fadeSpotlightOut();
+                            View nf = notifOverlay.firstFocusable();
+                            if (nf != null) nf.requestFocus();
                         } else if (cur == navBar.moreAppsBtn()) {
                             appsFromHome = false;
                             gridReturn = GridReturn.STRIP;
@@ -533,6 +560,23 @@ final class HomeShell {
                         }
                         return true;
                     }
+                    if (mode == Mode.SEARCH && cur == searchOverlay.inputView()) {
+                        if (down && navBar.searchBtn() != null) {
+                            playNavSound(code);
+                            searchOverlay.hideKeyboard();
+                            navBar.searchBtn().requestFocus();
+                            spring.animateTo(0f);
+                        }
+                        return true;
+                    }
+                    if (mode == Mode.NOTIFICATIONS && notifOverlay.isTopItem(cur)) {
+                        if (down && navBar.notifBtn() != null) {
+                            playNavSound(code);
+                            navBar.notifBtn().requestFocus();
+                            spring.animateTo(0f);
+                        }
+                        return true;
+                    }
                     if (mode == Mode.PROFILE && profilePane.isAvatar(cur)) {
                         if (down) {
                             playNavSound(code);
@@ -567,8 +611,6 @@ final class HomeShell {
             finishMove(false);
             return true;
         }
-        if (searchOverlay.handleBack()) return true;
-        if (notifOverlay.handleBack()) return true;
         if (optionsDrawer.isOpen()) {
             optionsDrawer.close();
             return true;
@@ -605,7 +647,20 @@ final class HomeShell {
             }
             return true;
         }
-        if (mode == Mode.SETTINGS || mode == Mode.INPUTS) {
+        if (mode == Mode.SETTINGS || mode == Mode.INPUTS || mode == Mode.SEARCH || mode == Mode.NOTIFICATIONS) {
+            if (mode == Mode.SEARCH) {
+                searchOverlay.hideKeyboard();
+                if (navBar.searchBtn() != null) {
+                    navBar.searchBtn().requestFocus();
+                    spring.animateTo(0f);
+                    return true;
+                }
+            }
+            if (mode == Mode.NOTIFICATIONS && navBar.notifBtn() != null) {
+                navBar.notifBtn().requestFocus();
+                spring.animateTo(0f);
+                return true;
+            }
             setMode(Mode.HOME, true);
             navBar.homeBtn().requestFocus();
             return true;
@@ -630,6 +685,7 @@ final class HomeShell {
         appsOverlay.saveScroll();
         appsOverlay.rebuild(adapter);
         appsDirty = false;
+        searchOverlay.refreshApps();
         optionsDrawer.syncLocale(isTamil);
         searchOverlay.syncLocale(isTamil);
         notifOverlay.syncLocale(isTamil);
@@ -675,17 +731,8 @@ final class HomeShell {
 
     private void updateStatusUi() {
         navBar.refreshNetwork(actions.networkState());
-        navBar.setNotifCount(notifOverlay.alertCount());
-        notifOverlay.refreshIfOpen();
-    }
-
-    private void setBackgroundFocusBlocked(boolean blocked) {
-        int val = blocked ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
-        navBar.view().setDescendantFocusability(val);
-        appsOverlay.view().setDescendantFocusability(blocked ? val : (mode == Mode.APPS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
-        settingsPane.view().setDescendantFocusability(blocked ? val : (mode == Mode.SETTINGS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
-        inputsPane.view().setDescendantFocusability(blocked ? val : (mode == Mode.INPUTS ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
-        profilePane.view().setDescendantFocusability(blocked ? val : (mode == Mode.PROFILE ? val : ViewGroup.FOCUS_BLOCK_DESCENDANTS));
+        navBar.setNotifCount(notifOverlay.realCount());
+        notifOverlay.rebuild();
     }
 
     void refreshApps() {
@@ -698,6 +745,7 @@ final class HomeShell {
         appsOverlay.saveScroll();
         appsOverlay.rebuild(adapter);
         appsDirty = false;
+        searchOverlay.refreshApps();
         hero.rebuildDots(navBar.dotCount(),
                 navBar.leftCount() + Math.min(focusedAppIndex, Math.max(0, Math.min(HomeTheme.DOCK_PINNED_COUNT, adapter.appCount()) - 1)));
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
@@ -724,6 +772,8 @@ final class HomeShell {
         if (mode == Mode.PROFILE) profilePane.applyFloat(p);
         if (mode == Mode.SETTINGS) settingsPane.applyFloat(p);
         if (mode == Mode.INPUTS) inputsPane.applyFloat(p);
+        if (mode == Mode.SEARCH) searchOverlay.applyFloat(p);
+        if (mode == Mode.NOTIFICATIONS) notifOverlay.applyFloat(p);
         if (mode == Mode.HOME || mode == Mode.APPS) appsOverlay.applyFloat(p);
     }
 
@@ -784,7 +834,19 @@ final class HomeShell {
         profilePane.view().animate().cancel();
         settingsPane.view().animate().cancel();
         inputsPane.view().animate().cancel();
+        searchOverlay.view().animate().cancel();
+        notifOverlay.view().animate().cancel();
         appsOverlay.view().animate().cancel();
+
+        // Hide all inline panes when switching modes (target mode below re-enables its own).
+        if (next != Mode.SEARCH) {
+            searchOverlay.setActive(false);
+            searchOverlay.view().setVisibility(View.GONE);
+        }
+        if (next != Mode.NOTIFICATIONS) {
+            notifOverlay.setActive(false);
+            notifOverlay.view().setVisibility(View.GONE);
+        }
 
         if (next == Mode.HOME) {
             if (prev == Mode.APPS && appsOverlay.view().getVisibility() == View.VISIBLE) {
@@ -911,6 +973,59 @@ final class HomeShell {
             navBar.updateHomeVisual(false, spring.target());
             navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                     inputsPane.firstTile(), appsOverlay.firstStripTile());
+        } else if (next == Mode.SEARCH) {
+            appsOverlay.resetActionScroll();
+            navBar.applyActionsScroll(0f);
+            navBar.setLabelsEnabled(false);
+            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            navBar.setMoreAppsSelected(false);
+            navBar.setSettingsSelected(false);
+            hero.view().setVisibility(View.VISIBLE);
+            profilePane.setActive(false);
+            settingsPane.setActive(false);
+            inputsPane.setActive(false);
+            inputsPane.clearSpotlight();
+            appsOverlay.setActive(false);
+            appsOverlay.clearSpotlight();
+            appsOverlay.view().setVisibility(View.GONE);
+            profilePane.view().setVisibility(View.GONE);
+            settingsPane.view().setVisibility(View.GONE);
+            inputsPane.view().setVisibility(View.GONE);
+            searchOverlay.prepareForOpen();
+            searchOverlay.setActive(true);
+            searchOverlay.view().setVisibility(View.VISIBLE);
+            spring.snapTo(0f);
+            searchOverlay.applyFloat(0f);
+            searchOverlay.view().setAlpha(0f);
+            searchOverlay.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            navBar.updateHomeVisual(false, spring.target());
+        } else if (next == Mode.NOTIFICATIONS) {
+            appsOverlay.resetActionScroll();
+            navBar.applyActionsScroll(0f);
+            navBar.setLabelsEnabled(false);
+            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            navBar.setMoreAppsSelected(false);
+            navBar.setSettingsSelected(false);
+            hero.view().setVisibility(View.VISIBLE);
+            profilePane.setActive(false);
+            settingsPane.setActive(false);
+            inputsPane.setActive(false);
+            inputsPane.clearSpotlight();
+            appsOverlay.setActive(false);
+            appsOverlay.clearSpotlight();
+            appsOverlay.view().setVisibility(View.GONE);
+            profilePane.view().setVisibility(View.GONE);
+            settingsPane.view().setVisibility(View.GONE);
+            inputsPane.view().setVisibility(View.GONE);
+            TvNotificationService.refreshNow(activity);
+            notifOverlay.rebuild();
+            notifOverlay.setActive(true);
+            notifOverlay.view().setVisibility(View.VISIBLE);
+            spring.snapTo(0f);
+            notifOverlay.applyFloat(0f);
+            notifOverlay.view().setAlpha(0f);
+            notifOverlay.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            navBar.updateHomeVisual(false, spring.target());
         } else if (next == Mode.APPS) {
             navBar.view().setVisibility(appsOverlay.isShowingFullGrid() ? View.GONE : View.VISIBLE);
             navBar.setLabelsEnabled(false);
