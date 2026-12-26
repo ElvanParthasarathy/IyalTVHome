@@ -64,7 +64,7 @@ final class HomeTheme {
     static final int PINNED_COUNT = 6;
     static final int GRID_COLS = 5;
     static final int GRID_GAP_DP = 4;
-    static final float PINNED_RADIUS_DP = 0.5f;
+    static final float PINNED_RADIUS_DP = 2.0f;
     static final float CARD_RADIUS_DP = 2.0f;
     static final float BEVEL_OUTER_RADIUS_DP = 4.0f;
     static final int HERO_DOTS_Y_DP = 218;
@@ -244,14 +244,13 @@ final class HomeTheme {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** Exact seam-anchored overhead spotlight: 168x55dp, RadialGradient(84dp, 0dp, 50dp), CLAMP. */
+    /** Soft centered elliptical spotlight behind the focused navbar item (fades to 0 at every edge). */
     static final class OverheadGlowDrawable extends Drawable {
-        private final float d;
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
         private final RectF box = new RectF();
 
         OverheadGlowDrawable(float d) {
-            this.d = d;
         }
 
         @Override
@@ -259,11 +258,16 @@ final class HomeTheme {
             super.onBoundsChange(b);
             box.set(b);
             if (b.width() <= 0 || b.height() <= 0) return;
-            glow.setShader(new RadialGradient(
-                    b.exactCenterX(), b.top, 50f * d,
-                    new int[]{SPOTLIGHT_CENTER, SPOTLIGHT_EDGE},
-                    null,
-                    Shader.TileMode.CLAMP));
+            RadialGradient rg = new RadialGradient(
+                    0f, 0f, 1f,
+                    new int[]{0x58FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
+                    new float[]{0f, 0.50f, 1f},
+                    Shader.TileMode.CLAMP);
+            matrix.reset();
+            matrix.setScale(b.width() * 0.5f, b.height() * 0.5f);
+            matrix.postTranslate(b.exactCenterX(), b.exactCenterY());
+            rg.setLocalMatrix(matrix);
+            glow.setShader(rg);
         }
 
         @Override

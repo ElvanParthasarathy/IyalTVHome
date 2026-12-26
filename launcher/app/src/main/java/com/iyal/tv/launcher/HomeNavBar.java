@@ -123,8 +123,8 @@ final class HomeNavBar {
         spotlight.setBackground(new HomeTheme.OverheadGlowDrawable(theme.d));
         spotlight.setAlpha(0f);
         FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(
-                theme.dp(168), theme.dp(HomeTheme.NAV_ROW_H_DP), Gravity.TOP | Gravity.START);
-        spLp.topMargin = theme.dp(3);
+                theme.dp(184), theme.dp(82), Gravity.TOP | Gravity.START);
+        spLp.topMargin = -theme.dp(10);
         root.addView(spotlight, spLp);
 
         bar = new LinearLayout(activity);
@@ -246,17 +246,21 @@ final class HomeNavBar {
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
                 if (!f && v.isSelected()) return;
-                v.animate().scaleX(f ? 1.20f : 1f).scaleY(f ? 1.20f : 1f)
+                // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted above sibling More Apps / Settings.
+                v.animate().scaleX(f ? 4f / 3f : 1f).scaleY(f ? 4f / 3f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                         .setInterpolator(HomeTheme.EASE).start();
-                v.setTranslationZ(f ? 18 * theme.d : 0f);
-                v.setElevation(f ? 14 * theme.d : 0f);
+                v.setTranslationZ(f ? 12f * theme.d : 0f);
+                v.setElevation(f ? 12f * theme.d : 0f);
                 if (f) {
+                    pinnedRow.setTranslationZ(20f * theme.d);
                     hideLabelNow();
                     updateHomeVisual(false, currentFloat);
                     updateSettingsVisual(false);
                     slideSpotlightTo(v, 1f, true);
                     callbacks.onPinnedFocused(idx, v);
+                } else if (!pinnedRow.hasFocus()) {
+                    pinnedRow.setTranslationZ(0f);
                 }
             });
             card.setOnClickListener(v -> callbacks.onPinnedClicked(idx));
@@ -706,6 +710,7 @@ final class HomeNavBar {
         wrap.setOnFocusChangeListener((v, f) -> {
             updateMoreAppsVisual(f);
             if (f) {
+                pinnedRow.setTranslationZ(0f);
                 updateHomeVisual(false, currentFloat);
                 updateSettingsVisual(false);
                 hideLabelNow();
@@ -755,6 +760,7 @@ final class HomeNavBar {
 
         wrap.setOnFocusChangeListener((v, f) -> {
             if (f) {
+                pinnedRow.setTranslationZ(0f);
                 updateHomeVisual(false, currentFloat);
                 hideLabelNow();
                 slideSpotlightTo(v, 1f, true);
