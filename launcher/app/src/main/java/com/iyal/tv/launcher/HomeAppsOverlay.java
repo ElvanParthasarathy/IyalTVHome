@@ -44,9 +44,9 @@ final class HomeAppsOverlay {
     private final FrameLayout root;
 
     private static final float HOME_STRIP_SHIFT_DP = 9.75f;
-    private static final float HOME_ACTION_TUCK_DP = 38.0f;
+    private static final float HOME_ACTION_TUCK_DP = 39.0f;
     private static final float ACTION_REST_TOP_DP = 224f;
-    private static final float ACTION_ROW_GAP_DP = 12f;
+    private static final float ACTION_ROW_GAP_DP = 20f;
     private static final float HEADER_HEIGHT_DP = 24f;
     private static final float CONTENT_TOP_DP = 283f;
     private static final float BEVEL_SHADOW_PAD_DP = 20f;
@@ -293,7 +293,7 @@ final class HomeAppsOverlay {
         leftPeekDim = new View(activity);
         leftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
+                new int[]{0x55000000, 0x22000000, 0x00000000}));
         leftPeekDim.setAlpha(0f);
         leftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams lpdLp = new FrameLayout.LayoutParams(
@@ -334,7 +334,7 @@ final class HomeAppsOverlay {
         actionLeftPeekDim = new View(activity);
         actionLeftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
+                new int[]{0x55000000, 0x22000000, 0x00000000}));
         actionLeftPeekDim.setAlpha(0f);
         actionLeftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams alpdLp = new FrameLayout.LayoutParams(
@@ -397,7 +397,7 @@ final class HomeAppsOverlay {
         this.fullGridScrimH = Math.round(105.5f * theme.d);
 
         fullGridPane = new FrameLayout(activity);
-        fullGridPane.setBackgroundColor(0xFF1A1A1A);
+        fullGridPane.setBackgroundColor(HomeTheme.BG_BASE);
         fullGridPane.setClipChildren(false);
         fullGridPane.setClipToPadding(false);
         fullGridPane.setVisibility(View.GONE);
@@ -440,9 +440,9 @@ final class HomeAppsOverlay {
         // Cover the previous row's entire overhang. Fade only across the empty row gap.
         fullGridTopFade = new View(activity);
         GradientDrawable topMask = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1A1A1A, 0x001A1A1A});
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF000000, 0x00000000});
         android.graphics.drawable.LayerDrawable mask = new android.graphics.drawable.LayerDrawable(
-                new Drawable[]{new android.graphics.drawable.ColorDrawable(0xFF1A1A1A), topMask});
+                new Drawable[]{new android.graphics.drawable.ColorDrawable(0xFF000000), topMask});
         mask.setLayerInsetBottom(0, yagGap);
         mask.setLayerInsetTop(1, trayPad - yagGap);
         fullGridTopFade.setBackground(mask);
@@ -456,7 +456,7 @@ final class HomeAppsOverlay {
         // Fixed top header band (#1A1A1A) containing Title + Pinned 6-col Tray (drawn ABOVE scrolled rows;
         // at scrollY==0 fullGridScroll lifts slightly so Row 1's focused bevel overlaps the tray like stock Fire TV).
         FrameLayout headerBand = new FrameLayout(activity);
-        headerBand.setBackgroundColor(0xFF1A1A1A);
+        headerBand.setBackgroundColor(HomeTheme.BG_BASE);
         headerBand.setClipChildren(false);
         headerBand.setClipToPadding(false);
         fullGridPane.addView(headerBand, new FrameLayout.LayoutParams(
@@ -498,7 +498,7 @@ final class HomeAppsOverlay {
         View yagScrim = new View(activity);
         GradientDrawable scrimGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x000A0A0A, 0x880D0D0D, 0xE60B0C0B, 0xF50B0C0B});
+                new int[]{0x00000000, 0x88000000, 0xE6000000, 0xF5000000});
         yagScrim.setBackground(scrimGrad);
         yagScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         yagScrim.setTranslationZ(4f * theme.d);
@@ -882,7 +882,7 @@ final class HomeAppsOverlay {
             tray.setPadding(trayPad, trayPad, trayPad, trayPad);
             GradientDrawable trayBg = new GradientDrawable();
             trayBg.setColor(HomeTheme.GRAY_700);
-            trayBg.setCornerRadius(12.0f * theme.d);
+            trayBg.setCornerRadius(16.0f * theme.d);
             tray.setBackground(trayBg);
             fullGridTrayHost.addView(tray, HomeTheme.matchParent());
 

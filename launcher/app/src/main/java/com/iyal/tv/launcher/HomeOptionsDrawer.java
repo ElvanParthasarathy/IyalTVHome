@@ -93,7 +93,7 @@ final class HomeOptionsDrawer {
                         lastW = w;
                         gradPaint.setShader(new LinearGradient(
                                 0f, 0f, w, 0f,
-                                new int[]{0x001A1A1A, 0x821A1A1A, 0xFF1A1A1A},
+                                new int[]{0x00000000, 0x82000000, 0xFF000000},
                                 new float[]{0f, 0.15f, 1f},
                                 Shader.TileMode.CLAMP));
                     }

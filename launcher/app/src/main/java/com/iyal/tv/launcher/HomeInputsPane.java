@@ -110,28 +110,28 @@ final class HomeInputsPane {
         View fadeL = new View(activity);
         fadeL.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{HomeTheme.BG_BASE, 0xF01A1A1A, 0x991A1A1A, 0x331A1A1A, 0x001A1A1A}));
+                new int[]{HomeTheme.BG_BASE, 0xF0000000, 0x99000000, 0x33000000, 0x00000000}));
         artWrap.addView(fadeL, new FrameLayout.LayoutParams(
                 theme.dp(320), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
         View fadeR = new View(activity);
         fadeR.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.RIGHT_LEFT,
-                new int[]{0xAA1A1A1A, 0x401A1A1A, 0x001A1A1A}));
+                new int[]{0xAA000000, 0x40000000, 0x00000000}));
         artWrap.addView(fadeR, new FrameLayout.LayoutParams(
                 theme.dp(80), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
 
         View fadeT = new View(activity);
         fadeT.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xEE1A1A1A, 0x801A1A1A, 0x221A1A1A, 0x001A1A1A}));
+                new int[]{0xEE000000, 0x80000000, 0x22000000, 0x00000000}));
         artWrap.addView(fadeT, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(120), Gravity.TOP));
 
         View fadeB = new View(activity);
         fadeB.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{HomeTheme.BG_BASE, 0xDD1A1A1A, 0x661A1A1A, 0x001A1A1A}));
+                new int[]{HomeTheme.BG_BASE, 0xDD000000, 0x66000000, 0x00000000}));
         artWrap.addView(fadeB, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(150), Gravity.BOTTOM));
 
@@ -140,7 +140,7 @@ final class HomeInputsPane {
         vig.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         vig.setGradientCenter(0.62f, 0.44f);
         vig.setGradientRadius(theme.dp(360));
-        vig.setColors(new int[]{0x001A1A1A, 0x551A1A1A, HomeTheme.BG_BASE});
+        vig.setColors(new int[]{0x00000000, 0x55000000, HomeTheme.BG_BASE});
         artVignette.setBackground(vig);
         artWrap.addView(artVignette, HomeTheme.matchParent());
 
