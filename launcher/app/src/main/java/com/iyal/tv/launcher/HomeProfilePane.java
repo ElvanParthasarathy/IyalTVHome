@@ -16,12 +16,14 @@ import java.util.List;
 
 /**
  * Inline Profile Switcher pane matched to Fire TV's decompiled ProfilePickerFragment.java,
- * ProfileGroup.java, profile_picker_fragment.xml, and dimens.xml:
- *  - Full-screen FrameLayout (topMargin=0) so every dp matches Fire TV's XML 1:1
+ * ProfilePickerFragmentNodePresenterDI.java, ProfileAdapter.java, ProfileGroup.java,
+ * profile_picker_fragment.xml, profile_group.xml, button.xml, colors.xml, and dimens.xml:
+ *  - Full-screen FrameLayout (topMargin=0) sliding as ONE unit: peek_y=129dp -> expanded_y=0dp
  *  - "Who's watching?" heading: 32sp Regular, #F0F0F0, top=140dp (hidden in peek mode)
- *  - Avatar row: 104dp -> 116dp focused, 124dp champagne ring, top=216dp (peeks below navbar at p=0)
- *  - "Profile Settings" / "Manage accounts": 228x32dp pill, 14sp, top=436dp, gray_500/gray_200 text
- *  - Exact ProfilePickerFragment peek fade: BOTH heading & button fade OUT 200ms in peek, IN 300ms focused
+ *  - Avatar / Add row: 104dp -> 116dp focused, 124dp champagne ring, gap=14dp (list_spacing), top=216dp
+ *  - Labels: top=122dp unfocused -> 133dp focused (+11dp shift), width 100dp -> 108dp, Regular -> Medium
+ *  - "Profile Settings" / "Manage accounts": 228x32dp, 2dp radius, #5A5A5A rest / white focus, #C2C2C2 -> #1A1A1A
+ *  - Exact ProfilePickerFragment peek fade: heading & button fade OUT 200ms in peek, IN 300ms focused
  */
 final class HomeProfilePane {
     interface Callbacks {
@@ -46,12 +48,14 @@ final class HomeProfilePane {
         this.activity = activity;
         this.theme = theme;
         this.callbacks = callbacks;
-        // At p=0 (hovering Profile icon), row peeks cleanly below the 266dp navbar (y ~ 318dp -> 216dp at p=1)
-        this.peekShiftPx = theme.dp(102);
+        // Exact Fire TV profile_picker_fragment_peek_y = 129dp (circle top = 216 + 129 + 10 = 355dp,
+        // matching live stock Fire TV ftv_profile.png = 356.0dp).
+        this.peekShiftPx = theme.dp(129);
 
         root = new FrameLayout(activity);
         root.setClipChildren(false);
         root.setClipToPadding(false);
+        root.setTranslationY(peekShiftPx);
         root.setVisibility(View.GONE);
         root.setAlpha(0f);
     }
@@ -72,10 +76,10 @@ final class HomeProfilePane {
 
     void applyFloat(float progress) {
         float clamped = HomeTheme.clamp01(progress);
-        if (row != null) {
-            row.setTranslationY((1f - clamped) * peekShiftPx);
-        }
-        boolean isPeek = clamped < 0.20f;
+        // Slide the entire pane (heading + avatar row + button) as one unit, matching
+        // ProfilePickerFragmentNodePresenterDI (peek_y=129dp -> expanded_y=0dp).
+        root.setTranslationY((1f - clamped) * peekShiftPx);
+        boolean isPeek = clamped < 0.35f;
         if (isPeek != lastPeekMode) {
             lastPeekMode = isPeek;
             if (isPeek) {
@@ -117,6 +121,7 @@ final class HomeProfilePane {
         heading = null;
         manageBtn = null;
         lastPeekMode = true;
+        root.setTranslationY(peekShiftPx);
 
         // 1. Exact Fire TV "Who's Watching...?" heading (32sp, #F0F0F0, top=140dp)
         heading = new TextView(activity);
@@ -133,29 +138,26 @@ final class HomeProfilePane {
         hLp.topMargin = theme.dp(140);
         root.addView(heading, hLp);
 
-        // 2. Centered horizontal avatar row (top=216dp -> exact match to ftv_vlc_strip.png 217dp)
+        // 2. Centered horizontal avatar row (top=216dp, exact match to profile_picker_fragment.xml)
         row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        row.setTranslationY(peekShiftPx);
 
         List<Profiles.Profile> all = Profiles.list(activity);
-        Profiles.Profile active = Profiles.active(activity);
         int size = theme.dp(HomeTheme.PROFILE_AVATAR_DP);
-        int gap = theme.dp(17.5f);
+        int gap = theme.dp(14); // exact Fire TV R.dimen.list_spacing (ProfilePickerFragment.java)
 
         for (int i = 0; i < all.size(); i++) {
             final Profiles.Profile p = all.get(i);
-            boolean isActive = active != null && active.id.equals(p.id);
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(Profiles.loadAvatarDrawable(activity, p, size));
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             View item = makeCircleItem(iv, HomeTheme.shortLabel(p.name), size,
                     () -> callbacks.onProfileSelected(p));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    theme.dp(HomeTheme.PROFILE_TILE_W_DP), ViewGroup.LayoutParams.WRAP_CONTENT);
+                    theme.dp(HomeTheme.PROFILE_TILE_W_DP), theme.dp(HomeTheme.PROFILE_TILE_H_DP));
             if (i > 0) lp.setMarginStart(gap);
             row.addView(item, lp);
             if (i == 0) firstAvatar = item;
@@ -180,7 +182,7 @@ final class HomeProfilePane {
                 size,
                 callbacks::onAddAccount);
         LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
-                theme.dp(HomeTheme.PROFILE_TILE_W_DP), ViewGroup.LayoutParams.WRAP_CONTENT);
+                theme.dp(HomeTheme.PROFILE_TILE_W_DP), theme.dp(HomeTheme.PROFILE_TILE_H_DP));
         if (!all.isEmpty()) aLp.setMarginStart(gap);
         row.addView(addItem, aLp);
         if (firstAvatar == null) firstAvatar = addItem;
@@ -191,7 +193,7 @@ final class HomeProfilePane {
         rLp.topMargin = theme.dp(216);
         root.addView(row, rLp);
 
-        // 3. Exact Fire TV Profile Settings button (228x32dp, 14sp, top=436dp, gray_500 focused / gray_200 unfocused)
+        // 3. Exact Fire TV Profile Settings button (228x32dp, 14sp, top=436dp, #1A1A1A focused / #C2C2C2 rest)
         manageBtn = new TextView(activity);
         manageBtn.setText(isTamil ? "கணக்குகளை நிர்வகி" : "Manage accounts");
         manageBtn.setTextColor(0xFFC2C2C2);
@@ -206,7 +208,7 @@ final class HomeProfilePane {
         manageBtn.setVisibility(View.INVISIBLE);
         manageBtn.setBackground(makeFireTvButtonBg(theme));
         manageBtn.setOnFocusChangeListener((v, f) -> {
-            ((TextView) v).setTextColor(f ? 0xFF5A5A5A : 0xFFC2C2C2);
+            ((TextView) v).setTextColor(f ? 0xFF1A1A1A : 0xFFC2C2C2);
             if (f) callbacks.onItemFocused();
         });
         manageBtn.setOnClickListener(v -> callbacks.onManageAccounts());
@@ -239,13 +241,14 @@ final class HomeProfilePane {
     }
 
     static StateListDrawable makeFireTvButtonBg(HomeTheme theme) {
+        // Exact Fire TV button.xml: 2dp input_corner_radius, #5A5A5A rest (gray_300), #DADADA->#FFFFFF focused
         GradientDrawable focused = new GradientDrawable(
                 GradientDrawable.Orientation.RIGHT_LEFT,
                 new int[]{0xFFDADADA, 0xFFFFFFFF});
-        focused.setCornerRadius(theme.dp(20));
+        focused.setCornerRadius(theme.dp(2f));
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(0xFF3A3A3A);
-        normal.setCornerRadius(theme.dp(20));
+        normal.setColor(0xFF5A5A5A);
+        normal.setCornerRadius(theme.dp(2f));
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_focused}, focused);
         states.addState(new int[]{}, normal);
@@ -253,19 +256,16 @@ final class HomeProfilePane {
     }
 
     private View makeCircleItem(View inner, String name, int size, Runnable onClick) {
-        LinearLayout col = new LinearLayout(activity);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        // Top-anchored FrameLayout matching profile_group.xml / profile_add_button.xml ConstraintLayout:
+        // plate=124dp at top=0, avatar/plus=104dp centered at top=10dp, label at top=122dp -> 133dp focused.
+        FrameLayout col = new FrameLayout(activity);
         col.setFocusable(true);
         col.setClickable(true);
         col.setClipChildren(false);
         col.setClipToPadding(false);
 
         int plateSize = theme.dp(HomeTheme.PROFILE_PLATE_DP);
-        FrameLayout frame = new FrameLayout(activity);
-        frame.setClipChildren(false);
-        frame.setClipToPadding(false);
-        col.addView(frame, new LinearLayout.LayoutParams(plateSize, plateSize));
+        int innerTop = (plateSize - size) / 2;
 
         // Exact Fire TV focus_plate.xml oval ring (NO ambient radial glow)
         View focusPlate = new View(activity);
@@ -275,34 +275,48 @@ final class HomeProfilePane {
         plate.setShape(GradientDrawable.OVAL);
         focusPlate.setBackground(plate);
         focusPlate.setAlpha(0f);
-        frame.addView(focusPlate, HomeTheme.matchParent());
+        col.addView(focusPlate, new FrameLayout.LayoutParams(
+                plateSize, plateSize, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         inner.setElevation(4f * theme.d);
-        frame.addView(inner, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        FrameLayout.LayoutParams innerLp = new FrameLayout.LayoutParams(
+                size, size, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        innerLp.topMargin = innerTop;
+        col.addView(inner, innerLp);
 
         TextView tv = new TextView(activity);
         tv.setText(name);
         tv.setTextColor(0xFFC2C2C2);
         tv.setTextSize(14f);
         tv.setTypeface(theme.fontRegular);
-        tv.setMaxWidth(theme.dp(108));
+        tv.setIncludeFontPadding(false);
+        tv.setMaxWidth(theme.dp(100));
         tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tvLp.topMargin = theme.dp(8);
+        FrameLayout.LayoutParams tvLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        tvLp.topMargin = theme.dp(122);
         col.addView(tv, tvLp);
 
         float focusScale = 116f / HomeTheme.PROFILE_AVATAR_DP;
+        float labelShiftPx = theme.dp(11); // 122dp -> 133dp (profile_name_selected_margin_top)
         col.setOnFocusChangeListener((v, f) -> {
             focusPlate.animate().cancel();
             focusPlate.animate().alpha(f ? 1f : 0f)
                     .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                     .setInterpolator(HomeTheme.EASE).start();
+            inner.animate().cancel();
             inner.animate().scaleX(f ? focusScale : 1f).scaleY(f ? focusScale : 1f)
                     .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                     .setInterpolator(HomeTheme.EASE).start();
+            tv.animate().cancel();
+            tv.animate().translationY(f ? labelShiftPx : 0f)
+                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setInterpolator(HomeTheme.EASE).start();
+            tv.setMaxWidth(theme.dp(f ? 108 : 100));
+            tv.setTypeface(f ? theme.fontMedium : theme.fontRegular);
             tv.setTextColor(f ? HomeTheme.GRAY_50 : 0xFFC2C2C2);
             if (f) callbacks.onItemFocused();
         });
