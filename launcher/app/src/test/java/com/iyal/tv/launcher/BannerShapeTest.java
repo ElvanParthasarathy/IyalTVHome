@@ -8,6 +8,13 @@ import org.junit.Test;
 
 public class BannerShapeTest {
     @Test
+    public void artworkDetectionPreservesEvenOneDifferentPixel() {
+        assertTrue(AppAdapter.uniformRow(new int[]{0xFF246890, 0xFF246890}));
+        assertFalse(AppAdapter.uniformRow(new int[]{0xFF246890, 0xFF246890, 0xFF246891}));
+        assertFalse(AppAdapter.uniformRow(new int[]{0xFF246890, 0x00246890}));
+    }
+
+    @Test
     public void missingIconUsesUpToTwoWordInitials() {
         assertEquals("MX", AppAdapter.initials("  media   x player "));
         assertEquals("L", AppAdapter.initials("luna"));

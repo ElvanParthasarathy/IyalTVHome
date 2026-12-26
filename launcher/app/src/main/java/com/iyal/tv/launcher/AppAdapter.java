@@ -294,9 +294,12 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     icon = pm.getApplicationIcon(pkg);
                 } catch (Exception ignored) {}
             }
-            icon = IconNormalizer.normalize(ctx, icon);
             Drawable banner = bundledBanner(appBanners.get(pkg));
             if (banner == null) banner = loadBanner(pm, ri);
+            if (banner == null && (ri.getIconResource() == 0 || emptyArtwork(icon))) {
+                icon = null;
+            }
+            icon = IconNormalizer.normalize(ctx, icon);
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
@@ -357,7 +360,31 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (banner == null || !isBannerShaped(banner.getIntrinsicWidth(), banner.getIntrinsicHeight())) {
             return null;
         }
-        return flattenRoundedBanner(banner);
+        return emptyArtwork(banner) ? null : flattenRoundedBanner(banner);
+    }
+
+    // Some packages ship a plain fill or vertical gradient for both assets. Inspect
+    // software bitmaps once at load time. A single nonuniform scanline preserves art.
+    private static boolean emptyArtwork(Drawable drawable) {
+        if (!(drawable instanceof android.graphics.drawable.BitmapDrawable)) return false;
+        Bitmap bitmap = ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
+        if (bitmap == null || bitmap.isRecycled() || bitmap.getConfig() == Bitmap.Config.HARDWARE
+                || bitmap.getWidth() > 2048 || bitmap.getHeight() > 2048) return false;
+        int[] row = new int[bitmap.getWidth()];
+        int height = bitmap.getHeight();
+        for (int i = 0; i < height; i++) {
+            int y = (height / 2 + i) % height;
+            bitmap.getPixels(row, 0, row.length, 0, y, row.length, 1);
+            if (!uniformRow(row)) return false;
+        }
+        return true;
+    }
+
+    static boolean uniformRow(int[] pixels) {
+        for (int i = 1; i < pixels.length; i++) {
+            if (pixels[i] != pixels[0]) return false;
+        }
+        return true;
     }
 
     /**
