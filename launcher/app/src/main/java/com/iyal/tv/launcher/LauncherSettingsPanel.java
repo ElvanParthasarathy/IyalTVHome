@@ -87,7 +87,7 @@ final class LauncherSettingsPanel extends LinearLayout {
         category.setGravity(Gravity.CENTER_HORIZONTAL);
         category.setTextSize(26);
         category.setTextColor(ICON_UNFOCUSED);
-        category.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        category.setTypeface(UiFont.get(activity, R.string.font_regular));
         category.setPadding(0, dp(8), 0, 0);
         identity.addView(category, dp(256), LayoutParams.WRAP_CONTENT);
 
@@ -220,7 +220,11 @@ final class LauncherSettingsPanel extends LinearLayout {
         row.setPaddingRelative(dp(24), 0, dp(25), 0);
         TextView title = row.findViewById(R.id.title);
         title.setTextSize(16);
+        title.setTypeface(UiFont.get(getContext(), R.string.font_medium));
         title.setTextColor(TEXT_UNFOCUSED);
+        TextView status = row.findViewById(R.id.status);
+        status.setTextSize(12);
+        status.setTypeface(UiFont.get(getContext(), R.string.font_regular));
         ImageView icon = row.findViewById(R.id.icon);
         icon.setVisibility(GONE);
         ((MarginLayoutParams) ((View) title.getParent()).getLayoutParams()).setMarginStart(0);

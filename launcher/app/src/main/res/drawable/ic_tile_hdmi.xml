@@ -1,6 +1,10 @@
-<!-- Phosphor Icons (thin sign-in-thin), MIT -->
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="256" android:viewportHeight="256">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M138.83,130.83l-40,40a4,4,0,0,1-5.66-5.66L126.34,132H24a4,4,0,0,1,0-8H126.34L93.17,90.83a4,4,0,0,1,5.66-5.66l40,40A4,4,0,0,1,138.83,130.83ZM200,36H136a4,4,0,0,0,0,8h60V212H136a4,4,0,0,0,0,8h64a4,4,0,0,0,4-4V40A4,4,0,0,0,200,36Z"/>
+    android:height="48dp"
+    android:width="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21.715,3C22.402,3,23,3.516,23,4.28l0,0v15.44c0,0.805-0.697,1.272-1.309,1.28l0,0H2.131C1.49,21,1,20.346,1,19.72l0,0V15 h2v4h18.002V5H3v4H1V4.28C1,3.576,1.567,3,2.262,3l0,0H21.715z M8.707,7.577c0.096,0.067,1.955,1.38,5.578,3.937 c0.286,0.202,0.286,0.771,0,0.972l-5.578,3.937c-0.144,0.102-0.322,0.102-0.466,0.002c-0.144-0.1-0.233-0.287-0.233-0.488V13H1.93 C1.438,13,1,12.595,1,12c0-0.595,0.438-1,0.93-1h6.078V8.063c0-0.201,0.089-0.387,0.233-0.488C8.385,7.474,8.563,7.475,8.707,7.577z"/>
 </vector>
