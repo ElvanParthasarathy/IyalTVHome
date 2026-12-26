@@ -4612,7 +4612,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         busy[0] = false;
                         if (res.newer) {
                             found[0] = res;
-                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName, version));
+                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName));
                             TextView label = actionRow[0].findViewById(R.id.title);
                             if (label != null) label.setText("Download & install v" + res.versionName);
                             setRowStatus(actionRow[0], "Tap OK to download APK");
@@ -4657,7 +4657,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         busy[0] = false;
                         if (res.newer) {
                             found[0] = res;
-                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName, version));
+                            setRowStatus(statusRow[0], getString(R.string.about_update_available, res.versionName));
                             TextView label = actionRow[0].findViewById(R.id.title);
                             if (label != null) label.setText("Download & install v" + res.versionName);
                             setRowStatus(actionRow[0], "Tap OK to download APK");

@@ -267,7 +267,7 @@ final class HomeExpandingStrip {
 
     /**
      * Ultra-fast 8-slice cached metallic bevel + outer shadow frame.
-     * Pre-renders the clipOutPath + 3 shadow rings + SweepGradient ONCE into a single shared Bitmap
+     * Pre-renders the clipped shadow and tilted bevel once into a single shared Bitmap
      * per row, then blits 1 quad (settled) or 8 non-overlapping border quads (mid-expand) with
      * ZERO clipOutPath, ZERO Path, ZERO Shader churn, and constant 5.0dp stroke thickness.
      */
@@ -322,22 +322,13 @@ final class HomeExpandingStrip {
             float top = sidePad;
             float right = bw - sidePad;
             float bottom = bh - sidePad;
-            float half = stroke * 0.5f;
             float drawHalf = drawStroke * 0.5f;
-            float dy = stroke * 0.35f;
-
-            Paint sh1 = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sh1.setStyle(Paint.Style.STROKE);
-            sh1.setStrokeWidth(stroke * 1.45f);
-            sh1.setColor(0x2A000000);
-            Paint sh2 = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sh2.setStyle(Paint.Style.STROKE);
-            sh2.setStrokeWidth(stroke * 2.1f);
-            sh2.setColor(0x18000000);
-            Paint sh3 = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sh3.setStyle(Paint.Style.STROKE);
-            sh3.setStrokeWidth(stroke * 2.8f);
-            sh3.setColor(0x0B000000);
+            // The 5dp frame casts a soft shadow extending about 18dp below its edge.
+            float dy = stroke * 1.3f;
+            Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            shadow.setColor(0xF0000000);
+            shadow.setMaskFilter(new android.graphics.BlurMaskFilter(
+                    stroke * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL));
 
             Path innerCut = new Path();
             float innerR = Math.max(1f, radius - stroke * 0.7f);
@@ -347,12 +338,7 @@ final class HomeExpandingStrip {
                     innerR, innerR, Path.Direction.CW);
             int sc = c.save();
             c.clipOutPath(innerCut);
-            c.drawRoundRect(new RectF(left + half, top + half + dy * 2.2f, right - half, bottom - half + dy * 2.2f),
-                    radius + stroke * 0.5f, radius + stroke * 0.5f, sh3);
-            c.drawRoundRect(new RectF(left + half, top + half + dy * 1.6f, right - half, bottom - half + dy * 1.6f),
-                    radius + stroke * 0.35f, radius + stroke * 0.35f, sh2);
-            c.drawRoundRect(new RectF(left + half, top + half + dy, right - half, bottom - half + dy),
-                    radius + stroke * 0.2f, radius + stroke * 0.2f, sh1);
+            c.drawRoundRect(left, top + dy, right, bottom + dy, radius, radius, shadow);
             c.restoreToCount(sc);
 
             Paint bevel = new Paint(Paint.ANTI_ALIAS_FLAG);

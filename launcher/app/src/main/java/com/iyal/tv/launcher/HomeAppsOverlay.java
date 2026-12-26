@@ -49,7 +49,9 @@ final class HomeAppsOverlay {
     private static final float ACTION_ROW_GAP_DP = 10f;
     private static final float HEADER_HEIGHT_DP = 24f;
     private static final float CONTENT_TOP_DP = 283f;
-    private static final float BEVEL_SHADOW_PAD_DP = 10f;
+    private static final float BEVEL_SHADOW_PAD_DP = 20f;
+    // Let horizontal navigation settle before replacing the previous app's details.
+    private static final long DETAILS_HOLD_MS = 350L;
 
     // Default horizontal view ("Your apps & channels" — ALSO the peeking row on Home!)
     private final FrameLayout stripPane;
@@ -218,7 +220,7 @@ final class HomeAppsOverlay {
         FrameLayout.LayoutParams amcLp = new FrameLayout.LayoutParams(
                 theme.dp(500), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         amcLp.setMarginStart(sidePad);
-        amcLp.topMargin = theme.dp(40);
+        amcLp.topMargin = theme.dp(34);
         stripPane.addView(actionsMetaCol, amcLp);
 
         // Stock glow peaks 10dp right and 7dp down from the focused frame origin.
@@ -1102,7 +1104,9 @@ final class HomeAppsOverlay {
         TextView tv = new TextView(activity);
         tv.setText(label);
         tv.setTextColor(HomeTheme.GRAY_50);
-        tv.setTextSize(11.8f);
+        tv.setTextSize(16f);
+        tv.setMaxLines(1);
+        tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         tv.setTypeface(theme.fontMedium);
         tv.setGravity(Gravity.CENTER);
         tv.setBackground(restBg);
@@ -1267,18 +1271,20 @@ final class HomeAppsOverlay {
         Drawable art = adapter.bannerAt(index);
         if (art == null) art = adapter.iconAt(index);
 
+        miniTitle.animate().cancel();
+        artPreview.animate().cancel();
         if (animate) {
-            miniTitle.animate().cancel();
-            miniTitle.animate().alpha(0f).setDuration(80).withEndAction(() -> {
+            // If a fade is interrupted, finish the swap without holding a dimmed image.
+            long delay = artPreview.getAlpha() >= 0.99f ? DETAILS_HOLD_MS : 0L;
+            miniTitle.animate().alpha(0f).setStartDelay(delay).setDuration(80).withEndAction(() -> {
                 miniTitle.setText(label);
-                miniTitle.animate().alpha(1f).setDuration(180).setInterpolator(HomeTheme.EASE).start();
+                miniTitle.animate().alpha(1f).setStartDelay(0).setDuration(180).setInterpolator(HomeTheme.EASE).start();
             }).start();
-            artPreview.animate().cancel();
             final Drawable finalArt = art;
-            artPreview.animate().alpha(0f).setDuration(80).withEndAction(() -> {
+            artPreview.animate().alpha(0f).setStartDelay(delay).setDuration(80).withEndAction(() -> {
                 artPreview.setImageBitmap(renderMaskedArt(finalArt));
                 artPreview.invalidate();
-                artPreview.animate().alpha(1f).setDuration(200).setInterpolator(HomeTheme.EASE).start();
+                artPreview.animate().alpha(1f).setStartDelay(0).setDuration(200).setInterpolator(HomeTheme.EASE).start();
             }).start();
         } else {
             miniTitle.setText(label);
