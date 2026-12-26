@@ -452,31 +452,42 @@ final class HomeAppsOverlay {
         gsLp.topMargin = headerBandH;
         fullGridPane.addView(fullGridScroll, gsLp);
 
-        // Subtle fade directly under the fixed tray edge (visible only when overflow rows are scrolled up)
+        // Subtle mask directly under the fixed tray edge (26dp covers the paddingTop gap cleanly so
+        // scrolled-off rows never leave a hard cut-off sliver peeking under the pinned tray).
         fullGridTopFade = new View(activity);
         fullGridTopFade.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF1A1A1A, 0x001A1A1A}));
+                new int[]{0xFF1A1A1A, 0xFC1A1A1A, 0x001A1A1A}));
         fullGridTopFade.setAlpha(0f);
         fullGridTopFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams tfLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(18), Gravity.TOP);
+                ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(26), Gravity.TOP);
         tfLp.topMargin = headerBandH;
         fullGridPane.addView(fullGridTopFade, tfLp);
 
-        // Fixed top header band (#1A1A1A) containing Title + Pinned 6-col Tray (drawn ABOVE overflow rows)
+        // Fixed top header band (#1A1A1A) containing Title + Pinned 6-col Tray (drawn ABOVE scrolled rows;
+        // at scrollY==0 fullGridScroll lifts slightly so Row 1's focused bevel overlaps the tray like stock Fire TV).
         FrameLayout headerBand = new FrameLayout(activity);
         headerBand.setBackgroundColor(0xFF1A1A1A);
         headerBand.setClipChildren(false);
         headerBand.setClipToPadding(false);
         fullGridPane.addView(headerBand, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, headerBandH, Gravity.TOP));
+        fullGridScroll.setClipChildren(false);
+        fullGridScroll.setTranslationZ(2f * theme.d);
+        fullGridTopFade.setTranslationZ(1f * theme.d);
 
         fullGridTitle = new TextView(activity);
         fullGridTitle.setText(isTamil ? "உங்கள் செயலிகள் & விளையாட்டுகள்" : "Your Apps & Games");
         fullGridTitle.setTextColor(HomeTheme.GRAY_50);
         fullGridTitle.setTextSize(30f);
-        fullGridTitle.setTypeface(theme.fontRegular);
+        android.graphics.Typeface titleLight;
+        try {
+            titleLight = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
+        } catch (Exception e) {
+            titleLight = theme.fontRegular;
+        }
+        fullGridTitle.setTypeface(titleLight);
         fullGridTitle.setGravity(Gravity.CENTER);
         fullGridTitle.setIncludeFontPadding(false);
         FrameLayout.LayoutParams fgtLp = new FrameLayout.LayoutParams(
@@ -502,6 +513,7 @@ final class HomeAppsOverlay {
                 new int[]{0x000A0A0A, 0x880D0D0D, 0xE60B0C0B, 0xF50B0C0B});
         yagScrim.setBackground(scrimGrad);
         yagScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        yagScrim.setTranslationZ(4f * theme.d);
         fullGridPane.addView(yagScrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, fullGridScrimH, Gravity.BOTTOM));
 
@@ -512,6 +524,7 @@ final class HomeAppsOverlay {
         yagHint.setTextSize(14f);
         yagHint.setTypeface(theme.fontRegular);
         yagHint.setGravity(Gravity.CENTER);
+        yagHint.setTranslationZ(5f * theme.d);
         FrameLayout.LayoutParams yhLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -768,8 +781,13 @@ final class HomeAppsOverlay {
     }
 
     private void updateTopFade(int scrollY) {
-        float fade = HomeTheme.clamp01(scrollY / (float) Math.max(1, theme.dp(16)));
+        float fade = HomeTheme.clamp01(scrollY / (float) Math.max(1, theme.dp(8)));
         fullGridTopFade.setAlpha(fade);
+        // Allow Row 1's focused bevel to cleanly overlap the pinned tray edge at scrollY == 0
+        // (matching stock Fire TV f0036); clip strictly beneath the tray once scrolled.
+        boolean atTop = scrollY <= 1;
+        fullGridScroll.setClipChildren(!atTop);
+        fullGridScroll.setTranslationZ(atTop ? 2f * theme.d : 0f);
     }
 
     void scrollOverflowForApp(int appIdx, boolean animate) {
@@ -782,16 +800,14 @@ final class HomeAppsOverlay {
             int rowStride = fullGridTileH + fullGridRowGap;
             int viewH = fullGridScroll.getHeight();
             if (viewH <= 0) return;
-            // Match Fire TV ftv_yag_scroll.mp4: Row 1 & Row 2 stay at scrollY=0,
-            // deeper rows smoothly glide so the focused row sits centered above the bottom scrim.
-            int rowTop = fullGridRows.getPaddingTop() + overflowRow * rowStride;
-            int rowCenter = rowTop + fullGridTileH / 2;
-            int usableH = Math.max(fullGridTileH, viewH - fullGridScrimH / 2);
             int maxScroll = Math.max(0, fullGridRows.getHeight() - viewH);
+            // Match Fire TV ftv_yag_scroll.mp4 (f0036, f0061, f0086):
+            // Row 1 & Row 2 stay at scrollY=0; deeper rows snap exact top of (overflowRow - 1)
+            // directly under the tray paddingTop so no hard half-clipped sliver peeks through.
             if (overflowRow <= 1) {
                 targetY = 0;
             } else {
-                targetY = Math.max(0, Math.min(maxScroll, rowCenter - usableH / 2));
+                targetY = Math.max(0, Math.min(maxScroll, (overflowRow - 1) * rowStride));
             }
         }
         fullGridScroller.scrollTo(targetY, animate);
@@ -922,9 +938,15 @@ final class HomeAppsOverlay {
         }
         if (row != null && col > 0) {
             while (col < yagCols) {
+                View placeholder = new View(activity);
+                GradientDrawable phBg = new GradientDrawable();
+                phBg.setColor(0xFF252525);
+                phBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
+                placeholder.setBackground(phBg);
+                placeholder.setFocusable(false);
                 LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, yagTileH, 1f);
                 sp.setMarginStart(yagGap);
-                row.addView(new View(activity), sp);
+                row.addView(placeholder, sp);
                 col++;
             }
         }
