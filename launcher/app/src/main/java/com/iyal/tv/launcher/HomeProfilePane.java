@@ -241,14 +241,14 @@ final class HomeProfilePane {
     }
 
     static StateListDrawable makeFireTvButtonBg(HomeTheme theme) {
-        // Exact Fire TV button.xml: 2dp input_corner_radius, #5A5A5A rest (gray_300), #DADADA->#FFFFFF focused
+        // Full pill shape (20dp radius) with Fire TV colors (#5A5A5A rest, #DADADA->#FFFFFF focused)
         GradientDrawable focused = new GradientDrawable(
                 GradientDrawable.Orientation.RIGHT_LEFT,
                 new int[]{0xFFDADADA, 0xFFFFFFFF});
-        focused.setCornerRadius(theme.dp(2f));
+        focused.setCornerRadius(theme.dp(20f));
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(0xFF5A5A5A);
-        normal.setCornerRadius(theme.dp(2f));
+        normal.setCornerRadius(theme.dp(20f));
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_focused}, focused);
         states.addState(new int[]{}, normal);
