@@ -244,13 +244,14 @@ final class HomeTheme {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** Soft centered elliptical spotlight behind the focused navbar item (fades to 0 at every edge). */
+    /** Exact seam-anchored overhead spotlight: 168x55dp, RadialGradient(84dp, 0dp, 50dp), CLAMP. */
     static final class OverheadGlowDrawable extends Drawable {
+        private final float d;
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
         private final RectF box = new RectF();
 
         OverheadGlowDrawable(float d) {
+            this.d = d;
         }
 
         @Override
@@ -258,16 +259,11 @@ final class HomeTheme {
             super.onBoundsChange(b);
             box.set(b);
             if (b.width() <= 0 || b.height() <= 0) return;
-            RadialGradient rg = new RadialGradient(
-                    0f, 0f, 1f,
-                    new int[]{0x58FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
-                    new float[]{0f, 0.50f, 1f},
-                    Shader.TileMode.CLAMP);
-            matrix.reset();
-            matrix.setScale(b.width() * 0.5f, b.height() * 0.5f);
-            matrix.postTranslate(b.exactCenterX(), b.exactCenterY());
-            rg.setLocalMatrix(matrix);
-            glow.setShader(rg);
+            glow.setShader(new RadialGradient(
+                    b.exactCenterX(), b.top, 50f * d,
+                    new int[]{SPOTLIGHT_CENTER, SPOTLIGHT_EDGE},
+                    null,
+                    Shader.TileMode.CLAMP));
         }
 
         @Override

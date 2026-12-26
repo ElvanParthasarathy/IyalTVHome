@@ -69,7 +69,6 @@ final class HomeNavBar {
     private final List<View> pinnedViews = new ArrayList<>();
 
     private FrameLayout profileBtn;
-    private View profileBgCircle;
     private ImageView profileImg;
     private FrameLayout homeBtn;
     private View homeBgCircle;
@@ -123,8 +122,8 @@ final class HomeNavBar {
         spotlight.setBackground(new HomeTheme.OverheadGlowDrawable(theme.d));
         spotlight.setAlpha(0f);
         FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(
-                theme.dp(184), theme.dp(82), Gravity.TOP | Gravity.START);
-        spLp.topMargin = -theme.dp(10);
+                theme.dp(168), theme.dp(HomeTheme.NAV_ROW_H_DP), Gravity.TOP | Gravity.START);
+        spLp.topMargin = theme.dp(3);
         root.addView(spotlight, spLp);
 
         bar = new LinearLayout(activity);
@@ -220,7 +219,7 @@ final class HomeNavBar {
     void refreshProfile() {
         Profiles.Profile p = Profiles.active(activity);
         if (p != null) {
-            profileImg.setImageDrawable(Profiles.loadAvatarDrawable(activity, p, theme.dp(36)));
+            profileImg.setImageDrawable(Profiles.loadAvatarDrawable(activity, p, theme.dp(48)));
             profileImg.clearColorFilter();
         } else {
             profileImg.setImageResource(R.drawable.ic_profile_nav);
@@ -561,22 +560,19 @@ final class HomeNavBar {
         lp.setMarginEnd(theme.dp(HomeTheme.NAV_ITEM_SPACING_DP));
         wrap.setLayoutParams(lp);
 
-        profileBgCircle = makeBlackCircle(HomeTheme.NAV_ICON_CIRCLE);
-        int cSize = theme.dp(HomeTheme.NAV_CIRCLE_DP);
-        wrap.addView(profileBgCircle, new FrameLayout.LayoutParams(cSize, cSize, Gravity.CENTER));
-
+        // Stock Fire TV profile avatar sits directly in the torch spotlight with no black ring.
         profileImg = new ImageView(activity);
         profileImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
         profileImg.setElevation(4f * theme.d);
-        int avSize = theme.dp(34);
-        profileImg.setScaleX(0.92f);
-        profileImg.setScaleY(0.92f);
+        int avSize = theme.dp(48);
+        profileImg.setScaleX(36f / 48f);
+        profileImg.setScaleY(36f / 48f);
         wrap.addView(profileImg, new FrameLayout.LayoutParams(avSize, avSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
-            animateCircle(profileBgCircle, f);
+            v.setTranslationZ(f ? 16f * theme.d : 0f);
             profileImg.animate().cancel();
-            profileImg.animate().scaleX(f ? 1.0f : 0.92f).scaleY(f ? 1.0f : 0.92f)
+            profileImg.animate().scaleX(f ? 1.0f : 36f / 48f).scaleY(f ? 1.0f : 36f / 48f)
                     .setStartDelay(f ? DELAY_MS : 0L)
                     .setDuration(f ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                     .setInterpolator(f ? HomeTheme.DECELERATE_1 : LINEAR).start();
