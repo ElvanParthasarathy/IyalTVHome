@@ -1,64 +1,135 @@
 package com.iyal.tv.launcher;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Full-screen TV settings. Focus stays at 184dp while the list moves under it. */
+/**
+ * Full-screen 3-pane TV settings matching stock Fire TV SettingsLayoutFragment:
+ * radial #49494B -> #1F1F1F backdrop, translucent horizontal middle pane,
+ * translucent right pane, horizontal focus selector at 184dp, sticky header pinned
+ * at 58..122dp, per-frame row color blend, 350ms debounced 150ms detail fade, and
+ * 100ms press blink feedback.
+ */
 final class LauncherSettingsPanel extends LinearLayout {
+    private static final int LIST_TOP_DP = 58;
+    private static final int ROW_HEIGHT_DP = 64;
+    private static final int SELECTOR_TOP_DP = 184;
+    private static final int ROWS_CLIP_TOP_DP = LIST_TOP_DP + ROW_HEIGHT_DP; // 122dp
+    private static final int REST_HOST_Y_DP = SELECTOR_TOP_DP - ROWS_CLIP_TOP_DP; // 62dp
+    private static final long SCROLL_MS = 200L;
+    private static final long DETAIL_DEBOUNCE_MS = 350L;
+    private static final long DETAIL_FADE_MS = 150L;
+    private static final long PRESS_BLINK_MS = 100L;
+    private static final int TEXT_UNFOCUSED = 0xFFC2C2C2;
+    private static final int STATUS_UNFOCUSED = 0xFFAAAAAA;
+    private static final int STATUS_FOCUSED = 0xFF424242;
+    private static final int ICON_UNFOCUSED = 0xFFF0F0F0;
+
     private final float density;
     private final boolean motion;
-    private final TextView category, detail;
+    private final TextView category, stickyHeader, detail;
     private final ImageView symbol;
-    private final FrameLayout host, viewport;
+    private final FrameLayout host, viewport, rowsClip;
     private final LinearLayout rows;
     private final View selector;
     private final ScrollView detailScroll;
+    private final DecelerateInterpolator scrollEase = new DecelerateInterpolator(1.5f);
     private View selected;
-    private int categoryIcon;
-    private CharSequence pageHint;
+    private ValueAnimator scrollAnim;
+    private CharSequence pageHint = "";
+    private CharSequence pendingDetail;
+    private CharSequence shownDetail;
+    private final Runnable detailSwap = new Runnable() {
+        @Override public void run() {
+            if (pendingDetail != null) showDetail(pendingDetail, true);
+        }
+    };
 
     LauncherSettingsPanel(Activity activity, CharSequence title, boolean animate) {
         super(activity);
         density = getResources().getDisplayMetrics().density;
         motion = animate;
         setOrientation(HORIZONTAL);
-        setBackgroundColor(HomeTheme.BG_BASE);
+        setBackground(new SettingsBgDrawable(density));
+
         LinearLayout identity = new LinearLayout(activity);
         identity.setOrientation(VERTICAL);
         identity.setGravity(Gravity.CENTER_HORIZONTAL);
         identity.setPadding(0, dp(186), 0, 0);
         addView(identity, column(360));
         symbol = new ImageView(activity);
-        symbol.setColorFilter(0xFFF0F0F0);
+        symbol.setColorFilter(ICON_UNFOCUSED);
         identity.addView(symbol, dp(136), dp(136));
         category = new TextView(activity);
         category.setId(R.id.panelTitle);
         category.setGravity(Gravity.CENTER_HORIZONTAL);
         category.setTextSize(26);
-        category.setTextColor(0xFFF0F0F0);
+        category.setTextColor(ICON_UNFOCUSED);
         category.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
         category.setPadding(0, dp(8), 0, 0);
         identity.addView(category, dp(256), LayoutParams.WRAP_CONTENT);
 
         viewport = new FrameLayout(activity);
-        viewport.setBackgroundColor(0xFF252525);
+        // Sampled from stock middle_pane_background.png (600x1080, alpha 0x66).
+        viewport.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x661C1C1C, 0x662B2B2B}));
         addView(viewport, column(300));
+
+        // Stock list_focused.xml uses angle=180: #F0F0F0 (right) -> #DADADA (left).
         selector = new View(activity);
         selector.setId(R.id.highlight);
-        selector.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        selector.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.RIGHT_LEFT,
                 new int[]{0xFFF0F0F0, 0xFFDADADA}));
         selector.setAlpha(0);
-        FrameLayout.LayoutParams bar = new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(64));
-        bar.topMargin = dp(184);
+        FrameLayout.LayoutParams bar = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT_DP));
+        bar.topMargin = dp(SELECTOR_TOP_DP);
         viewport.addView(selector, bar);
+
+        stickyHeader = new TextView(activity);
+        stickyHeader.setTextSize(12);
+        stickyHeader.setTextColor(ICON_UNFOCUSED);
+        stickyHeader.setTypeface(UiFont.get(activity, R.string.font_medium));
+        stickyHeader.setGravity(Gravity.BOTTOM | Gravity.START);
+        stickyHeader.setPaddingRelative(dp(24), 0, dp(25), dp(33));
+        stickyHeader.setSingleLine(true);
+        stickyHeader.setEllipsize(TextUtils.TruncateAt.END);
+        FrameLayout.LayoutParams headerLp = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT_DP));
+        headerLp.topMargin = dp(LIST_TOP_DP);
+        viewport.addView(stickyHeader, headerLp);
+
+        rowsClip = new FrameLayout(activity);
+        rowsClip.setClipChildren(true);
+        rowsClip.setClipToPadding(true);
+        FrameLayout.LayoutParams clipLp = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        clipLp.topMargin = dp(ROWS_CLIP_TOP_DP);
+        viewport.addView(rowsClip, clipLp);
 
         host = new FrameLayout(activity) {
             @Override protected void onMeasure(int width, int height) {
@@ -66,25 +137,29 @@ final class LauncherSettingsPanel extends LinearLayout {
             }
         };
         host.setId(R.id.rowsHost);
-        viewport.addView(host, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        rowsClip.addView(host, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         rows = new LinearLayout(activity);
         rows.setOrientation(VERTICAL);
         rows.setId(R.id.rows);
+        rows.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyRowColors());
         host.addView(rows, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
 
         detailScroll = new ScrollView(activity);
         detailScroll.setVerticalScrollBarEnabled(false);
         detailScroll.setOverScrollMode(OVER_SCROLL_NEVER);
         detailScroll.setFocusable(false);
-        detailScroll.setBackgroundColor(0xFF1E1E1E);
+        // Stock right_pane_background.xml: 40% #1A1A1A over the radial backdrop.
+        detailScroll.setBackgroundColor(0x661A1A1A);
         addView(detailScroll, column(300));
         detail = new TextView(activity);
         detail.setTextSize(14);
-        detail.setTextColor(0xFFC2C2C2);
+        detail.setTextColor(TEXT_UNFOCUSED);
         detail.setTypeface(UiFont.get(activity, R.string.font_regular));
         detail.setLineSpacing(dp(2), 1.07f);
-        detail.setPadding(dp(40), dp(202), dp(50), dp(40));
+        // Stock sl_right_pane_text_right_margin = 60dp.
+        detail.setPadding(dp(40), dp(202), dp(60), dp(40));
         detailScroll.addView(detail, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+
         setPage(title);
     }
 
@@ -93,7 +168,9 @@ final class LauncherSettingsPanel extends LinearLayout {
 
     void setPage(CharSequence title) {
         category.setText(title);
-        categoryIcon = R.drawable.ic_tile_system;
+        stickyHeader.setText(title.toString().toUpperCase(
+                getResources().getConfiguration().getLocales().get(0)));
+        int categoryIcon = R.drawable.ic_tile_system;
         pageHint = "";
         int[][] pages = {
             {R.string.about_update_title, R.drawable.ic_tile_update, R.string.update_hint},
@@ -116,25 +193,38 @@ final class LauncherSettingsPanel extends LinearLayout {
             }
         }
         symbol.setImageResource(categoryIcon);
+        cancelScroll();
+        removeCallbacks(detailSwap);
+        pendingDetail = null;
+        shownDetail = null;
         selected = null;
-        selector.setAlpha(0);
-        host.animate().cancel();
-        detail.setText(pageHint);
+        selector.setAlpha(0f);
+        setHostY(dp(REST_HOST_Y_DP));
+        showDetail(pageHint, isLaidOut());
         if (motion && isLaidOut()) {
-            setAlpha(0.4f);
-            animate().alpha(1).setDuration(180).start();
+            // Fade foreground elements only so the radial backdrop never dips.
+            fadeInContent(symbol);
+            fadeInContent(category);
+            fadeInContent(stickyHeader);
+            fadeInContent(rows);
         }
+    }
+
+    private void fadeInContent(View v) {
+        v.animate().cancel();
+        v.setAlpha(0f);
+        v.animate().alpha(1f).setDuration(DETAIL_FADE_MS).start();
     }
 
     void styleRow(View row) {
         row.setPaddingRelative(dp(24), 0, dp(25), 0);
         TextView title = row.findViewById(R.id.title);
         title.setTextSize(16);
-        title.setTextColor(0xFFC2C2C2);
+        title.setTextColor(TEXT_UNFOCUSED);
         ImageView icon = row.findViewById(R.id.icon);
         icon.setVisibility(GONE);
         ((MarginLayoutParams) ((View) title.getParent()).getLayoutParams()).setMarginStart(0);
-        row.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+        row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (v.hasFocus() && (v != selected || t != ot)) focusRow(v);
         });
     }
@@ -142,38 +232,132 @@ final class LauncherSettingsPanel extends LinearLayout {
     void focusRow(View row) {
         if (!row.hasFocus() || row.getHeight() == 0) return;
         boolean first = selected == null || selected.getParent() != rows;
-        if (!first) paintRow(selected, false);
+        if (selected != null && selected != row) {
+            selected.animate().cancel();
+            selected.setAlpha(1f);
+        }
         selected = row;
-        paintRow(row, true);
-        selector.setAlpha(1);
-        host.animate().cancel();
-        float y = dp(184) - row.getTop();
-        if (!motion || first) host.setTranslationY(y);
-        else host.animate().translationY(y).setDuration(220).setInterpolator(HomeTheme.EASE).start();
-        updateDetail(row);
+        selector.setAlpha(1f);
+        cancelScroll();
+        float targetY = dp(REST_HOST_Y_DP) - row.getTop();
+        if (!motion || first) {
+            setHostY(targetY);
+            applyRowColors();
+        } else {
+            float startY = host.getTranslationY();
+            if (Math.abs(targetY - startY) < 0.5f) {
+                setHostY(targetY);
+                applyRowColors();
+            } else {
+                scrollAnim = ValueAnimator.ofFloat(startY, targetY);
+                scrollAnim.setDuration(SCROLL_MS);
+                scrollAnim.setInterpolator(scrollEase);
+                scrollAnim.addUpdateListener(anim -> {
+                    setHostY((Float) anim.getAnimatedValue());
+                    applyRowColors();
+                });
+                scrollAnim.start();
+            }
+        }
+        queueDetail(resolveDetail(row), first);
     }
 
-    private void paintRow(View row, boolean active) {
-        int color = active ? HomeTheme.BG_BASE : 0xFFC2C2C2;
-        ((TextView) row.findViewById(R.id.title)).setTextColor(color);
-        ((TextView) row.findViewById(R.id.status)).setTextColor(active ? 0xFF424242 : 0xFFAAAAAA);
-        ((ImageView) row.findViewById(R.id.check)).setColorFilter(color);
+    private void setHostY(float y) {
+        host.setTranslationY(y);
+        // Header rides with row 0 down to rest (120..184dp) and pins at 58..122dp.
+        stickyHeader.setTranslationY(Math.max(0f, y));
     }
 
-    void updateDetail(View row) {
-        if (row != selected) return;
+    private void cancelScroll() {
+        if (scrollAnim != null) {
+            scrollAnim.cancel();
+            scrollAnim = null;
+        }
+    }
+
+    private void applyRowColors() {
+        float selectorCenter = dp(REST_HOST_Y_DP) + dp(ROW_HEIGHT_DP) * 0.5f;
+        float hostY = host.getTranslationY();
+        int count = rows.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = rows.getChildAt(i);
+            int h = child.getHeight();
+            if (h <= 0) continue;
+            float center = hostY + child.getTop() + h * 0.5f;
+            float frac = Math.min(1f, Math.abs(center - selectorCenter) / h);
+            ((TextView) child.findViewById(R.id.title)).setTextColor(
+                    blendColor(HomeTheme.BG_BASE, TEXT_UNFOCUSED, frac));
+            ((TextView) child.findViewById(R.id.status)).setTextColor(
+                    blendColor(STATUS_FOCUSED, STATUS_UNFOCUSED, frac));
+            ((ImageView) child.findViewById(R.id.check)).setColorFilter(
+                    blendColor(HomeTheme.BG_BASE, ICON_UNFOCUSED, frac),
+                    PorterDuff.Mode.SRC_IN);
+        }
+    }
+
+    private static int blendColor(int start, int end, float frac) {
+        float inv = 1f - frac;
+        return Color.argb(
+                Math.round(Color.alpha(start) * inv + Color.alpha(end) * frac),
+                Math.round(Color.red(start) * inv + Color.red(end) * frac),
+                Math.round(Color.green(start) * inv + Color.green(end) * frac),
+                Math.round(Color.blue(start) * inv + Color.blue(end) * frac));
+    }
+
+    private CharSequence resolveDetail(View row) {
         TextView status = row.findViewById(R.id.status);
         CharSequence body = row.getContentDescription();
         if (body == null && pageHint.length() == 0
                 && status.getVisibility() == VISIBLE) body = status.getText();
         if (body == null || body.length() == 0) body = pageHint;
         if (body.length() == 0) body = ((TextView) row.findViewById(R.id.title)).getText();
+        return body;
+    }
+
+    private void queueDetail(CharSequence body, boolean immediate) {
+        removeCallbacks(detailSwap);
+        pendingDetail = body;
+        if (immediate || !motion) {
+            showDetail(body, motion && isLaidOut());
+        } else {
+            postDelayed(detailSwap, DETAIL_DEBOUNCE_MS);
+        }
+    }
+
+    private void showDetail(CharSequence body, boolean fade) {
+        if (shownDetail != null && TextUtils.equals(shownDetail, body)) return;
+        shownDetail = body;
+        detail.animate().cancel();
         detail.setText(body);
         detailScroll.scrollTo(0, 0);
+        if (fade) {
+            detail.setAlpha(0f);
+            detail.animate().alpha(1f).setDuration(DETAIL_FADE_MS).start();
+        } else {
+            detail.setAlpha(1f);
+        }
+    }
+
+    void updateDetail(View row) {
+        if (row != selected) return;
+        CharSequence body = resolveDetail(row);
+        removeCallbacks(detailSwap);
+        pendingDetail = body;
+        showDetail(body, motion && isLaidOut());
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
+        if ((key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)
+                && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0
+                && motion && selected != null && selected.hasFocus()) {
+            final View target = selected;
+            target.animate().cancel();
+            target.animate().alpha(0.2f).setDuration(PRESS_BLINK_MS)
+                    .withEndAction(() -> target.animate().alpha(1f).setDuration(PRESS_BLINK_MS).start())
+                    .start();
+        }
         if (key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_LEFT) {
             int direction = key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
             if (detailScroll.canScrollVertically(direction)) {
@@ -189,8 +373,8 @@ final class LauncherSettingsPanel extends LinearLayout {
                 for (int i = rows.indexOfChild(rows.findFocus()) + direction;
                      i >= 0 && i < rows.getChildCount(); i += direction) {
                     if (rows.getChildAt(i).requestFocus()) {
-                        playSoundEffect(direction > 0 ? android.view.SoundEffectConstants.NAVIGATION_DOWN
-                                : android.view.SoundEffectConstants.NAVIGATION_UP);
+                        playSoundEffect(direction > 0 ? SoundEffectConstants.NAVIGATION_DOWN
+                                : SoundEffectConstants.NAVIGATION_UP);
                         break;
                     }
                 }
@@ -198,5 +382,50 @@ final class LauncherSettingsPanel extends LinearLayout {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelScroll();
+        removeCallbacks(detailSwap);
+        super.onDetachedFromWindow();
+    }
+
+    /** Stock settings_bg.xml: radial #49494B -> #1F1F1F centered at (0.18, 0.20), r=600dp. */
+    private static final class SettingsBgDrawable extends Drawable {
+        private final float radiusPx;
+        private final Paint paint = new Paint(Paint.DITHER_FLAG);
+
+        SettingsBgDrawable(float density) {
+            radiusPx = 600f * density;
+        }
+
+        @Override protected void onBoundsChange(Rect b) {
+            if (b.isEmpty()) return;
+            paint.setShader(new RadialGradient(
+                    b.left + b.width() * 0.18f,
+                    b.top + b.height() * 0.20f,
+                    radiusPx,
+                    0xFF49494B,
+                    0xFF1F1F1F,
+                    Shader.TileMode.CLAMP));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            canvas.drawRect(getBounds(), paint);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 }

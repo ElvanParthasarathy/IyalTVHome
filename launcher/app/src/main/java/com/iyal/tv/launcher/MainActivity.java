@@ -3142,11 +3142,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return;
             }
             closing = true;
-            boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
             panel.animate().cancel();
-            panel.animate().translationX((rtl ? -1 : 1) * panel.getWidth()).alpha(Motion.lowEnd ? 1f : 0f).setDuration(200)
-                    .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
-                    .withEndAction(() -> SidePopup.super.dismiss()).start();
+            if (panel instanceof LauncherSettingsPanel) {
+                // Stock Fire TV SettingsWindowAnimationStyle: 350ms in-place alpha fade out.
+                panel.animate().alpha(0f).setDuration(350)
+                        .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
+                        .withEndAction(() -> SidePopup.super.dismiss()).start();
+            } else {
+                boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
+                panel.animate().translationX((rtl ? -1 : 1) * panel.getWidth()).alpha(Motion.lowEnd ? 1f : 0f).setDuration(200)
+                        .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                        .withEndAction(() -> SidePopup.super.dismiss()).start();
+            }
         }
     }
 
@@ -3209,15 +3216,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void slideIn(PopupWindow popup, View panel) {
         boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
-        panel.setTranslationX((rtl ? -1 : 1) * (panel instanceof LauncherSettingsPanel ? 64 : 360) * density);
-        panel.setAlpha(Motion.lowEnd ? 1f : 0f);
+        boolean isFull = panel instanceof LauncherSettingsPanel;
+        panel.setTranslationX(isFull ? 0f : (rtl ? -1 : 1) * 360 * density);
+        panel.setAlpha(!isFull && Motion.lowEnd ? 1f : 0f);
         popup.showAtLocation(root, (rtl ? Gravity.START : Gravity.END) | Gravity.TOP, 0, 0);
         panel.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
                 panel.getViewTreeObserver().removeOnPreDrawListener(this);
-                panel.animate().translationX(0f).alpha(1f).setDuration(reducedMotion || !animations ? 0 : 320)
-                        .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start();
+                if (isFull) {
+                    // Stock Fire TV SettingsWindowAnimationStyle: 350ms in-place alpha fade in.
+                    panel.animate().alpha(1f).setDuration(reducedMotion || !animations ? 0 : 350)
+                            .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).start();
+                } else {
+                    panel.animate().translationX(0f).alpha(1f).setDuration(reducedMotion || !animations ? 0 : 320)
+                            .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start();
+                }
                 return true;
             }
         });
