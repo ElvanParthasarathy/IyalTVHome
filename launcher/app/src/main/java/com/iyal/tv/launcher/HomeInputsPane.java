@@ -92,7 +92,7 @@ final class HomeInputsPane {
         root.setVisibility(View.GONE);
         root.setAlpha(0f);
 
-        // Solid #121212 backdrop fading in seamlessly as Home hero fades out
+        // Solid #1A1A1A backdrop fading in seamlessly as Home hero fades out
         backdropBg = new View(activity);
         backdropBg.setBackgroundColor(HomeTheme.BG_BASE);
         backdropBg.setAlpha(0f);
@@ -110,28 +110,28 @@ final class HomeInputsPane {
         View fadeL = new View(activity);
         fadeL.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{HomeTheme.BG_BASE, 0xF0121212, 0x99121212, 0x33121212, 0x00121212}));
+                new int[]{HomeTheme.BG_BASE, 0xF01A1A1A, 0x991A1A1A, 0x331A1A1A, 0x001A1A1A}));
         artWrap.addView(fadeL, new FrameLayout.LayoutParams(
                 theme.dp(320), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
         View fadeR = new View(activity);
         fadeR.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.RIGHT_LEFT,
-                new int[]{0xAA121212, 0x40121212, 0x00121212}));
+                new int[]{0xAA1A1A1A, 0x401A1A1A, 0x001A1A1A}));
         artWrap.addView(fadeR, new FrameLayout.LayoutParams(
                 theme.dp(80), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
 
         View fadeT = new View(activity);
         fadeT.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xEE121212, 0x80121212, 0x22121212, 0x00121212}));
+                new int[]{0xEE1A1A1A, 0x801A1A1A, 0x221A1A1A, 0x001A1A1A}));
         artWrap.addView(fadeT, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(120), Gravity.TOP));
 
         View fadeB = new View(activity);
         fadeB.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{HomeTheme.BG_BASE, 0xDD121212, 0x66121212, 0x00121212}));
+                new int[]{HomeTheme.BG_BASE, 0xDD1A1A1A, 0x661A1A1A, 0x001A1A1A}));
         artWrap.addView(fadeB, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(150), Gravity.BOTTOM));
 
@@ -140,7 +140,7 @@ final class HomeInputsPane {
         vig.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         vig.setGradientCenter(0.62f, 0.44f);
         vig.setGradientRadius(theme.dp(360));
-        vig.setColors(new int[]{0x00121212, 0x55121212, HomeTheme.BG_BASE});
+        vig.setColors(new int[]{0x001A1A1A, 0x551A1A1A, HomeTheme.BG_BASE});
         artVignette.setBackground(vig);
         artWrap.addView(artVignette, HomeTheme.matchParent());
 

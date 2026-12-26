@@ -32,7 +32,7 @@ import java.util.Random;
  */
 final class HomeTheme {
     // Palette (neutral charcoal matching live TV screen)
-    static final int BG_BASE = 0xFF121212;
+    static final int BG_BASE = 0xFF1A1A1A;
     static final int GRAY_50 = 0xFFF0F0F0;
     static final int GRAY_300 = 0xFF8F8F8F;
     static final int GRAY_500 = 0xFF5A5A5A;
@@ -44,8 +44,8 @@ final class HomeTheme {
     static final int PROFILE_TEXT_UNFOCUSED = 0x99DADADA;
     static final int SETTINGS_CARD_TOP = 0xFF474747;
     static final int SETTINGS_CARD_BOT = 0xFF2B2B2B;
-    static final int SPOTLIGHT_CENTER = 0x6EFFFFFF;
-    static final int SPOTLIGHT_EDGE = 0x00121212;
+    static final int SPOTLIGHT_CENTER = 0x80FFFFFF;
+    static final int SPOTLIGHT_EDGE = 0x00FFFFFF;
     static final int SPOTLIGHT_CARD_CENTER = 0x40FFFFFF;
     static final int SPOTLIGHT_CARD_EDGE = 0x003C3614;
 
@@ -262,8 +262,8 @@ final class HomeTheme {
             if (b.width() <= 0 || b.height() <= 0) return;
             glow.setShader(new RadialGradient(
                     b.exactCenterX(), b.top, 50f * d,
-                    new int[]{SPOTLIGHT_CENTER, 0x26FFFFFF, SPOTLIGHT_EDGE},
-                    new float[]{0f, 0.45f, 1f},
+                    new int[]{SPOTLIGHT_CENTER, SPOTLIGHT_EDGE},
+                    null,
                     Shader.TileMode.CLAMP));
         }
 

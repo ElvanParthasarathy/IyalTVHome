@@ -143,7 +143,7 @@ final class HomeAppsOverlay {
 
         // Solid #1A1A1A backdrop that fades in as the Home hero fades out
         backdropBg = new View(activity);
-        backdropBg.setBackgroundColor(0xFF1A1A1A);
+        backdropBg.setBackgroundColor(HomeTheme.BG_BASE);
         backdropBg.setAlpha(0f);
         stripPane.addView(backdropBg, HomeTheme.matchParent());
 
@@ -295,7 +295,7 @@ final class HomeAppsOverlay {
         leftPeekDim = new View(activity);
         leftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x55121212, 0x22121212, 0x00121212}));
+                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
         leftPeekDim.setAlpha(0f);
         leftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams lpdLp = new FrameLayout.LayoutParams(
@@ -336,7 +336,7 @@ final class HomeAppsOverlay {
         actionLeftPeekDim = new View(activity);
         actionLeftPeekDim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x55121212, 0x22121212, 0x00121212}));
+                new int[]{0x551A1A1A, 0x221A1A1A, 0x001A1A1A}));
         actionLeftPeekDim.setAlpha(0f);
         actionLeftPeekDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams alpdLp = new FrameLayout.LayoutParams(
@@ -1105,6 +1105,7 @@ final class HomeAppsOverlay {
         tv.setText(label);
         tv.setTextColor(HomeTheme.GRAY_50);
         tv.setTextSize(16f);
+        tv.setPadding(theme.dp(10), 0, theme.dp(10), 0);
         tv.setMaxLines(1);
         tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         tv.setTypeface(theme.fontMedium);
