@@ -24,8 +24,9 @@ import java.util.List;
  */
 final class HomeNavBar {
     private static final float ICON_BOX_DP = 28f;
-    private static final float SCALE_UNFOCUSED = 0.75f;
-    private static final float SCALE_SELECTED_UNFOCUSED = 25f / 28f;
+    private static final float INPUTS_ICON_BOX_DP = 33f;
+    private static final float SCALE_UNFOCUSED = 20f / 28f;
+    private static final float SCALE_SELECTED_UNFOCUSED = 24f / 28f;
     private static final float SCALE_FOCUSED = 1.0f;
     private static final float BG_SCALE_REST = 1.00f;
     private static final float BG_SCALE_FOCUS = 1.20f;
@@ -151,7 +152,8 @@ final class HomeNavBar {
         // Remove Wi-Fi icon from navbar (Network remains inside Settings)
         if (callbacks.hasInputs()) {
             inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
-                    isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E, callbacks::onInputsClicked);
+                    isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
+                    theme.dp(INPUTS_ICON_BOX_DP), callbacks::onInputsClicked);
             inputsBtn.setId(View.generateViewId());
             bar.addView(inputsBtn);
             leftIcons.add(inputsBtn);
@@ -255,8 +257,8 @@ final class HomeNavBar {
                 if (f) {
                     pinnedRow.setTranslationZ(20f * theme.d);
                     hideLabelNow();
+                    clearOtherSelections(v);
                     updateHomeVisual(false, currentFloat);
-                    updateSettingsVisual(false);
                     slideSpotlightTo(v, 1f, true);
                     callbacks.onPinnedFocused(idx, v);
                 } else if (!pinnedRow.hasFocus()) {
@@ -388,6 +390,17 @@ final class HomeNavBar {
         updateSettingsVisual(settingsBtn != null && settingsBtn.hasFocus());
     }
 
+    private void clearOtherSelections(View focused) {
+        if (focused != settingsBtn && settingsSelected) {
+            settingsSelected = false;
+            updateSettingsVisual(false);
+        }
+        if (focused != moreAppsBtn && moreAppsSelected) {
+            moreAppsSelected = false;
+            updateMoreAppsVisual(false);
+        }
+    }
+
     void updateSettingsVisual(boolean focused) {
         boolean lit = focused || settingsSelected;
         settingsRestDisc.animate().cancel();
@@ -410,7 +423,7 @@ final class HomeNavBar {
         moreAppsPlate.animate()
                 .scaleX(lit ? RIGHT_BG_SCALE_FOCUS : RIGHT_BG_SCALE_REST)
                 .scaleY(lit ? RIGHT_BG_SCALE_FOCUS : RIGHT_BG_SCALE_REST)
-                .setStartDelay(focused ? DELAY_MS : 0L)
+                .setStartDelay(lit ? DELAY_MS : 0L)
                 .setDuration(lit ? BG_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                 .setInterpolator(lit ? HomeTheme.DECELERATE_1 : LINEAR).start();
         animateRightIconScale(moreAppsIcon, lit);
@@ -578,8 +591,8 @@ final class HomeNavBar {
                     .setDuration(f ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
                     .setInterpolator(f ? HomeTheme.DECELERATE_1 : LINEAR).start();
             if (f) {
+                clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
-                updateSettingsVisual(false);
                 slideSpotlightTo(v, 1f, true);
                 String label = isTamil() ? "சுயவிவரங்கள்" : "Profiles";
                 showLabelFor(v, label);
@@ -611,13 +624,13 @@ final class HomeNavBar {
         homeIcon.setColorFilter(HomeTheme.GRAY_50);
         homeIcon.setElevation(4f * theme.d);
         int iSize = theme.dp(ICON_BOX_DP);
-        homeIcon.setScaleX(SCALE_SELECTED_UNFOCUSED);
-        homeIcon.setScaleY(SCALE_SELECTED_UNFOCUSED);
+        homeIcon.setScaleX(SCALE_UNFOCUSED);
+        homeIcon.setScaleY(SCALE_UNFOCUSED);
         wrap.addView(homeIcon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
             if (f) {
-                updateSettingsVisual(false);
+                clearOtherSelections(v);
                 slideSpotlightTo(v, 1f, true);
                 String label = isTamil() ? "முகப்பு" : "Home";
                 callbacks.onTabFocused("home", label, 0xFF343B47, leftIcons.indexOf(v), v);
@@ -628,7 +641,7 @@ final class HomeNavBar {
         return wrap;
     }
 
-    private FrameLayout makeQuickIcon(int iconRes, String title, int color, Runnable onClick) {
+    private FrameLayout makeQuickIcon(int iconRes, String title, int color, int iSize, Runnable onClick) {
         FrameLayout wrap = new FrameLayout(activity);
         wrap.setFocusable(true);
         wrap.setClickable(true);
@@ -646,7 +659,6 @@ final class HomeNavBar {
         icon.setImageResource(iconRes);
         icon.setColorFilter(HomeTheme.GRAY_300);
         icon.setElevation(4f * theme.d);
-        int iSize = theme.dp(ICON_BOX_DP);
         icon.setScaleX(SCALE_UNFOCUSED);
         icon.setScaleY(SCALE_UNFOCUSED);
         wrap.addView(icon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
@@ -657,8 +669,8 @@ final class HomeNavBar {
             animateIconScale(icon, f, false);
             icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
             if (f) {
+                clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
-                updateSettingsVisual(false);
                 slideSpotlightTo(v, 1f, true);
                 showLabelFor(v, title);
                 String tabKind = (title.equals("Inputs") || title.equals("உள்ளீடுகள்")) ? "inputs" : "quick";
@@ -709,8 +721,8 @@ final class HomeNavBar {
             updateMoreAppsVisual(f);
             if (f) {
                 pinnedRow.setTranslationZ(0f);
+                clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
-                updateSettingsVisual(false);
                 hideLabelNow();
                 slideSpotlightTo(v, 1f, true);
                 String label = isTamil() ? "மேலும் செயலிகள்" : "More Apps";
@@ -759,6 +771,7 @@ final class HomeNavBar {
         wrap.setOnFocusChangeListener((v, f) -> {
             if (f) {
                 pinnedRow.setTranslationZ(0f);
+                clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
                 hideLabelNow();
                 slideSpotlightTo(v, 1f, true);
