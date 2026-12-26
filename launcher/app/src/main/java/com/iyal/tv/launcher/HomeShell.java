@@ -69,7 +69,12 @@ final class HomeShell {
 
     private boolean isTamil;
     private Mode mode = Mode.HOME;
-    private Runnable pendingTabSwap;
+    private Mode pendingMode;
+    private final Runnable pendingTabSwap = () -> {
+        Mode next = pendingMode;
+        pendingMode = null;
+        if (next != null) setMode(next, true);
+    };
     private View lastDockFocus;
     private int focusedAppIndex = 0;
     private boolean appsFromHome = false;
@@ -201,7 +206,7 @@ final class HomeShell {
                 } else if ("inputs".equals(kind) && actions.hasInputs()) {
                     scheduleMode(Mode.INPUTS);
                 } else {
-                    if (mode != Mode.HOME) scheduleMode(Mode.HOME);
+                    scheduleMode(Mode.HOME);
                 }
                 if (spring.target() > 0.5f) spring.animateTo(0f);
             }
@@ -245,7 +250,7 @@ final class HomeShell {
             @Override public void onPinnedFocused(int appIndex, View tile) {
                 lastDockFocus = tile;
                 appsOverlay.fadeSpotlightOut();
-                if (mode != Mode.HOME) scheduleMode(Mode.HOME);
+                scheduleMode(Mode.HOME);
                 if (spring.target() > 0.5f) spring.animateTo(0f);
                 focusedAppIndex = appIndex;
                 showHeroApp(appIndex, true);
@@ -391,10 +396,10 @@ final class HomeShell {
                 if (code == KeyEvent.KEYCODE_DPAD_DOWN && navBar.isDockView(cur)) {
                     if (down) {
                         lastDockFocus = cur;
-                        if (cur == navBar.profileBtn() && profilePane.firstAvatar() != null) {
+                        if (cur == navBar.profileBtn()) {
                             if (mode != Mode.PROFILE) setMode(Mode.PROFILE, true);
-                            playNavSound(code);
-                            profilePane.firstAvatar().requestFocus();
+                            View avatar = profilePane.firstAvatar();
+                            if (avatar != null && avatar.requestFocus()) playNavSound(code);
                         } else if (cur == navBar.settingsBtn() && settingsPane.firstTile() != null) {
                             if (mode != Mode.SETTINGS) setMode(Mode.SETTINGS, true);
                             playNavSound(code);
@@ -627,9 +632,21 @@ final class HomeShell {
         if (mode == Mode.HOME || mode == Mode.APPS) appsOverlay.applyFloat(p);
     }
 
+    private void cancelTabSwap() {
+        if (pendingMode == null) return;
+        ui.removeCallbacks(pendingTabSwap);
+        pendingMode = null;
+    }
+
     private void scheduleMode(Mode next) {
-        if (pendingTabSwap != null) ui.removeCallbacks(pendingTabSwap);
+        // A held arrow may cross several pinned apps before the pane catches up.
+        // Keep the first deadline for the same destination, cancel it on reversal.
+        if (pendingMode == next) return;
+        boolean reversing = pendingMode != null;
+        cancelTabSwap();
+        hero.view().setVisibility(View.VISIBLE);
         if (this.mode == next) {
+            if (!reversing) return;
             if (next == Mode.HOME) {
                 appsOverlay.view().animate().cancel();
                 appsOverlay.view().setVisibility(View.VISIBLE);
@@ -655,16 +672,16 @@ final class HomeShell {
         if (mode == Mode.PROFILE) profilePane.view().animate().alpha(0f).setDuration(90).start();
         if (mode == Mode.SETTINGS) settingsPane.view().animate().alpha(0f).setDuration(90).start();
         if (mode == Mode.INPUTS) inputsPane.view().animate().alpha(0f).setDuration(90).start();
-        pendingTabSwap = () -> setMode(next, true);
+        pendingMode = next;
         ui.postDelayed(pendingTabSwap, 180);
     }
 
     private void setMode(Mode next, boolean animate) {
-        if (pendingTabSwap != null) {
-            ui.removeCallbacks(pendingTabSwap);
-            pendingTabSwap = null;
+        if (this.mode == next && animate) {
+            if (pendingMode != null) scheduleMode(next);
+            return;
         }
-        if (this.mode == next && animate) return;
+        cancelTabSwap();
         Mode prev = this.mode;
         this.mode = next;
 
@@ -836,6 +853,9 @@ final class HomeShell {
                 hero.view().setVisibility(View.GONE);
             }
             root.post(() -> {
+                View current = activity.getCurrentFocus();
+                if (mode != Mode.APPS || appsOverlay.isShowingFullGrid()
+                        || (current != null && !navBar.isDockView(current))) return;
                 View target = appsOverlay.restoreFocusTarget();
                 if (target != null) {
                     navBar.moreAppsBtn().setNextFocusDownId(target.getId());
@@ -846,6 +866,8 @@ final class HomeShell {
     }
 
     private void openFullGridDirect(int focusIndex, Runnable onReady) {
+        cancelTabSwap();
+        appsOverlay.view().animate().cancel();
         if (appsDirty || !appsOverlay.hasBuilt()) {
             appsOverlay.rebuild(adapter);
             appsDirty = false;

@@ -85,7 +85,6 @@ final class HomeAppsOverlay {
     private final HomeExpandingStrip stripExpander;
     private final HomeExpandingStrip actionExpander;
     private int stripStartIndex = 0;
-    private int targetStripScrollX = 0;
     private int targetActionScrollX = 0;
     private float floatProgress = 0f;
     private float actionProgress = 0f;
@@ -113,7 +112,6 @@ final class HomeAppsOverlay {
     private boolean builtOnce = false;
     private int lastAppIndex = -1;
     private int lastStripIndex = 0;
-    private int lastStripScrollX = 0;
     private View firstStripTile;
     private View firstGridTile;
 
@@ -534,6 +532,13 @@ final class HomeAppsOverlay {
     boolean isStripTile(View v) { return v != null && v.getParent() == stripRow; }
 
     boolean shouldThrottleKey(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            // Focus can cross rows while held. Release the mode on the original row too.
+            stripScroller.setContinuous(false);
+            actionScroller.setContinuous(false);
+            fullGridScroller.setContinuous(false);
+            return false;
+        }
         if (showingFullGrid) return fullGridScroller.shouldConsumeKey(event);
         if (actionsFocused) return actionScroller.shouldConsumeKey(event);
         return stripScroller.shouldConsumeKey(event);
@@ -563,13 +568,11 @@ final class HomeAppsOverlay {
     }
 
     void saveScroll() {
-        lastStripScrollX = targetStripScrollX;
         stripExpander.clearFocus(true);
         int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
         int restX = stripExpander.baseLeft(stripPos);
-        if (Math.abs(hScroll.getScrollX() - restX) > 1) {
-            targetStripScrollX = restX;
-            lastStripScrollX = restX;
+        // Retarget an unfinished glide even when it is passing the resting offset.
+        if (stripScroller.target() != restX) {
             stripScroller.scrollTo(restX, true);
         }
     }
@@ -581,8 +584,6 @@ final class HomeAppsOverlay {
         int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
         final int targetX = stripExpander.baseLeft(stripPos);
         if (Math.abs(hScroll.getScrollX() - targetX) > theme.dp(4f)) {
-            targetStripScrollX = targetX;
-            lastStripScrollX = targetX;
             stripScroller.snapTo(targetX);
         }
         return t;
@@ -666,7 +667,8 @@ final class HomeAppsOverlay {
             fullGridPane.setDescendantFocusability(showingFullGrid
                     ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         } else {
-            stripExpander.stop();
+            // Home still displays this row. Let its release animation finish.
+            if (stripExpander.activeIndex() >= 0) stripExpander.clearFocus(true);
             actionExpander.stop();
         }
     }
@@ -714,6 +716,8 @@ final class HomeAppsOverlay {
     }
 
     void closeFullGridToStrip() {
+        fullGridScroller.cancel();
+        fullGridPane.animate().cancel();
         showingFullGrid = false;
         stripPane.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         stripPane.setVisibility(View.VISIBLE);
@@ -723,6 +727,7 @@ final class HomeAppsOverlay {
         fullGridPane.setVisibility(View.GONE);
         callbacks.onFullGridChanged(false);
         stripPane.post(() -> {
+            if (showingFullGrid || stripPane.hasFocus() || !stripPane.isShown()) return;
             View target = restoreFocusTarget();
             if (target != null) target.requestFocus();
         });
@@ -761,8 +766,10 @@ final class HomeAppsOverlay {
         fullGridPane.animate().alpha(1f).setDuration(180).setInterpolator(HomeTheme.EASE).start();
         final int targetIdx = focusIndex;
         fullGridPane.post(() -> {
+            if (!showingFullGrid) return;
             View t = gridTilesByIdx.get(targetIdx);
             if (t == null) t = firstGridTile;
+            if (fullGridPane.hasFocus() && t != null && !t.hasFocus()) return;
             if (t != null) t.requestFocus();
             scrollOverflowForApp(targetIdx, false);
             if (onReady != null) onReady.run();
@@ -1018,8 +1025,8 @@ final class HomeAppsOverlay {
                 if (getMoreCard != null) getMoreCard.setNextFocusUpId(v.getId());
                 stripExpander.setFocusedIndex(stripPos, true);
                 updateMiniDetails(adapter, appIdx, true);
-                int tx = scrollStripToIndex(stripPos);
-                moveSpotlightTo(v, tx);
+                stripScroller.scrollTo(stripExpander.targetScrollForIndex(stripPos), true);
+                moveSpotlightTo(v);
                 // Play manual tick ONLY for horizontal strip <-> strip moves (HorizontalScrollView
                 // swallows LEFT/RIGHT; HOME->strip and My Apps->strip already play natively).
                 if (prevStrip != null && prevStrip != v && !wasActionsFocused) {
@@ -1294,14 +1301,6 @@ final class HomeAppsOverlay {
         }
     }
 
-    private int scrollStripToIndex(int stripPos) {
-        int targetX = stripExpander.targetScrollForIndex(stripPos);
-        targetStripScrollX = targetX;
-        lastStripScrollX = targetX;
-        stripScroller.scrollTo(targetX, true);
-        return targetX;
-    }
-
     private int scrollActionsToIndex(int actionPos) {
         return scrollActionsTo(actionExpander.targetScrollForIndex(actionPos));
     }
@@ -1416,10 +1415,9 @@ final class HomeAppsOverlay {
         else card.post(place);
     }
 
-    private void moveSpotlightTo(View card, int scrollX) {
+    private void moveSpotlightTo(View card) {
         focusedActionCard = null;
         focusedStripTile = card;
-        targetStripScrollX = scrollX;
         Runnable place = () -> {
             if (focusedStripTile != card) return;
             float[] pt = stripSpotlightCenter();

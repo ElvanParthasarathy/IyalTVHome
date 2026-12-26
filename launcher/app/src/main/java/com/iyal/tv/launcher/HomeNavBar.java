@@ -347,6 +347,9 @@ final class HomeNavBar {
 
         int newSlot = slotOf(target);
         float dir = (newSlot >= lastSlotIndex) ? 1f : -1f;
+        // Preserve the direction of travel at the circular dock seam.
+        if (target == profileBtn && lastSpotlightTarget == settingsBtn) dir = 1f;
+        if (target == settingsBtn && lastSpotlightTarget == profileBtn) dir = -1f;
         lastSlotIndex = newSlot;
 
         spotlight.animate().cancel();
@@ -462,7 +465,7 @@ final class HomeNavBar {
 
     private void showLabelFor(View target, String text) {
         activeLabelTarget = target;
-        if (pendingLabelShow != null) navLabel.removeCallbacks(pendingLabelShow);
+        hideLabelNow();
         navLabel.setText(text);
         alignLabelTo(target);
         if (!labelsEnabled || currentFloat > 0.25f) {
@@ -471,7 +474,7 @@ final class HomeNavBar {
         }
         Runnable alignAndShow = () -> {
             pendingLabelShow = null;
-            if (!labelsEnabled || activeLabelTarget != target || currentFloat > 0.25f) return;
+            if (!labelsEnabled || activeLabelTarget != target || !target.hasFocus() || currentFloat > 0.25f) return;
             alignLabelTo(target);
             navLabel.setAlpha(1f);
         };

@@ -30,7 +30,6 @@ final class HomeHeroView {
     private final CarouselIndicatorView indicator;
     private final int fadeEndY;
 
-    private boolean useA = true;
     private int lastAppIndex = -1;
     private int pendingAppIndex = -1;
     private int lastDotIndex = 1;
@@ -159,8 +158,8 @@ final class HomeHeroView {
         indicator.animate().cancel();
         indicator.setAlpha(1f);
 
+        title.animate().cancel();
         if (animate) {
-            title.animate().cancel();
             title.animate().alpha(0f).translationX(-dir * theme.dp(titleOutDp)).setDuration(90).withEndAction(() -> {
                 title.setText(text);
                 title.setTranslationX(dir * theme.dp(titleInDp));
@@ -173,21 +172,20 @@ final class HomeHeroView {
         }
 
         Drawable grad = new HomeTheme.SeamlessHeroDrawable(color, HomeTheme.BG_BASE, fadeEndY, theme.noiseShader);
+        gradA.animate().cancel();
+        gradB.animate().cancel();
         if (!animate) {
             gradA.setBackground(grad);
             gradA.setAlpha(1f);
             gradA.setTranslationX(0f);
             gradB.setAlpha(0f);
-            useA = true;
             return;
         }
-        View incoming = useA ? gradB : gradA;
-        View outgoing = useA ? gradA : gradB;
-        useA = !useA;
+        // Rapid reversals should replace the fainter layer, never the visible backdrop.
+        View incoming = gradA.getAlpha() < gradB.getAlpha() ? gradA : gradB;
+        View outgoing = incoming == gradA ? gradB : gradA;
         incoming.setBackground(grad);
         incoming.setTranslationX(dir * theme.dp(gradInDp));
-        incoming.animate().cancel();
-        outgoing.animate().cancel();
         incoming.animate().alpha(1f).translationX(0f).setDuration(gradMs).setInterpolator(HomeTheme.DECELERATE_1).start();
         outgoing.animate().alpha(0f).translationX(-dir * theme.dp(gradOutDp)).setDuration(gradMs).setInterpolator(HomeTheme.DECELERATE_1).start();
     }

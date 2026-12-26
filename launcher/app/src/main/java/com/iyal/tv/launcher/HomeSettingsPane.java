@@ -87,7 +87,6 @@ final class HomeSettingsPane {
 
     void applyFloat(float progress) {
         scroll.setTranslationY((1f - progress) * restOffset);
-        scroll.setAlpha(1f);
         if (scroll.getScrollY() != 0) scroll.scrollTo(0, 0);
     }
 
