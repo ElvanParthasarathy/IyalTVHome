@@ -107,6 +107,9 @@ final class HomeAppsOverlay {
     private final Map<Integer, View> gridTilesByIdx = new HashMap<>();
 
     private boolean useGlowA = true;
+    private float spotlightFade = 0f;
+    private float lastSpotlightOwnerAlpha = 0f;
+    private android.animation.ValueAnimator spotlightFadeAnim;
     private boolean showingFullGrid = false;
     private boolean isTamil = false;
     private boolean builtOnce = false;
@@ -359,7 +362,7 @@ final class HomeAppsOverlay {
             @Override public void setOffset(int offset) {
                 hScroll.scrollTo(offset, 0);
                 float detailsAlpha = HomeTheme.clamp01((floatProgress - 0.16f) / 0.64f);
-                float upperKeep = 1f - HomeTheme.clamp01(actionProgress / 0.55f);
+                float upperKeep = 1f - HomeTheme.clamp01(actionProgress / 0.44f);
                 leftPeekDim.setAlpha(detailsAlpha * upperKeep
                         * HomeTheme.clamp01(offset / (float) Math.max(1, theme.dp(24))));
             }
@@ -368,7 +371,7 @@ final class HomeAppsOverlay {
             @Override public int getOffset() { return actionScroll.getScrollX(); }
             @Override public void setOffset(int offset) {
                 actionScroll.scrollTo(offset, 0);
-                float actVis = HomeTheme.clamp01((actionProgress - 0.14f) / 0.62f)
+                float actVis = HomeTheme.clamp01((actionProgress - 0.50f) / 0.44f)
                         * HomeTheme.clamp01((floatProgress - 0.16f) / 0.64f);
                 actionLeftPeekDim.setAlpha(actVis * HomeTheme.clamp01(offset / (float) Math.max(1, theme.dp(24))));
             }
@@ -601,15 +604,20 @@ final class HomeAppsOverlay {
         float ap = HomeTheme.clamp01(actionProgress);
         float bgAlpha = HomeTheme.clamp01(clamped / 0.55f);
         float detailsAlpha = HomeTheme.clamp01((clamped - 0.16f) / 0.64f);
-        float upperKeep = 1f - HomeTheme.clamp01(ap / 0.55f);
-        float actMetaAlpha = detailsAlpha * HomeTheme.clamp01((ap - 0.14f) / 0.62f);
+        // Gate hero title & artwork until the sliding navbar pill clears the hero band (p > 0.48)
+        // so cyan banner art / text never bleeds behind the dock on HOME <-> STRIP.
+        float heroDetailsAlpha = HomeTheme.clamp01((clamped - 0.48f) / 0.52f);
+        // Non-overlapping crossfade between Strip (ap: 0..0.44) and My Apps (ap: 0.50..0.94)
+        // so "Send Files To TV" and "My Apps" never overlap mid-transition.
+        float upperKeep = 1f - HomeTheme.clamp01(ap / 0.44f);
+        float actMetaAlpha = detailsAlpha * HomeTheme.clamp01((ap - 0.50f) / 0.44f);
 
         root.setTranslationY(0f);
         backdropBg.setAlpha(Math.max(bgAlpha, actMetaAlpha));
-        artWrap.setAlpha(detailsAlpha * upperKeep);
-        glowLayer.setAlpha(detailsAlpha * upperKeep);
-        metaCol.setAlpha(detailsAlpha * upperKeep);
-        metaCol.setTranslationY((1f - detailsAlpha) * theme.dp(16) - ap * theme.dp(42));
+        artWrap.setAlpha(heroDetailsAlpha * upperKeep);
+        glowLayer.setAlpha(heroDetailsAlpha * upperKeep);
+        metaCol.setAlpha(heroDetailsAlpha * upperKeep);
+        metaCol.setTranslationY((1f - heroDetailsAlpha) * theme.dp(16) - ap * theme.dp(42));
 
         actionsMetaCol.setAlpha(actMetaAlpha);
         actionsMetaCol.setTranslationY((1f - ap) * theme.dp(32));
@@ -640,9 +648,10 @@ final class HomeAppsOverlay {
         float actionShift = -ap * (contentTop + actScrollTop - theme.dp(ACTION_REST_TOP_DP));
         contentCol.setTranslationY(baseShift + actionShift);
 
-        if ((focusedStripTile != null || focusedActionCard != null) && spotlight.getAlpha() > 0.02f) {
+        if ((focusedStripTile != null || focusedActionCard != null) && spotlightFade > 0.01f) {
             syncSpotlightPosition();
         }
+        applySpotlightAlpha();
     }
 
     void setActive(boolean active) {
@@ -688,6 +697,9 @@ final class HomeAppsOverlay {
     void clearSpotlight() {
         focusedStripTile = null;
         focusedActionCard = null;
+        cancelSpotlightFade();
+        spotlightFade = 0f;
+        lastSpotlightOwnerAlpha = 0f;
         spotlight.animate().cancel();
         spotlight.setAlpha(0f);
     }
@@ -696,7 +708,7 @@ final class HomeAppsOverlay {
         focusedStripTile = null;
         focusedActionCard = null;
         spotlight.animate().cancel();
-        spotlight.animate().alpha(0f).setDuration(120).start();
+        animateSpotlightFade(0f, 120L);
     }
 
     void closeFullGridToStrip() {
@@ -1341,7 +1353,57 @@ final class HomeAppsOverlay {
         return new float[]{cx, cy};
     }
 
+    private void cancelSpotlightFade() {
+        if (spotlightFadeAnim != null) {
+            spotlightFadeAnim.cancel();
+            spotlightFadeAnim = null;
+        }
+    }
+
+    private float spotlightOwnerAlpha() {
+        if (focusedActionCard != null) {
+            float clamped = HomeTheme.clamp01(floatProgress);
+            float ap = HomeTheme.clamp01(actionProgress);
+            return HomeTheme.clamp01((clamped - 0.16f) / 0.64f)
+                    * HomeTheme.clamp01((ap - 0.50f) / 0.44f);
+        }
+        if (focusedStripTile != null) {
+            float clamped = HomeTheme.clamp01(floatProgress);
+            float ap = HomeTheme.clamp01(actionProgress);
+            return HomeTheme.clamp01((clamped - 0.16f) / 0.64f)
+                    * (1f - HomeTheme.clamp01(ap / 0.44f));
+        }
+        return lastSpotlightOwnerAlpha;
+    }
+
+    private void applySpotlightAlpha() {
+        float ownerAlpha = spotlightOwnerAlpha();
+        if (focusedActionCard != null || focusedStripTile != null) {
+            lastSpotlightOwnerAlpha = ownerAlpha;
+        }
+        spotlight.setAlpha(spotlightFade * ownerAlpha);
+    }
+
+    private void animateSpotlightFade(float target, long durationMs) {
+        cancelSpotlightFade();
+        float start = spotlightFade;
+        if (Math.abs(target - start) < 0.005f) {
+            spotlightFade = target;
+            applySpotlightAlpha();
+            return;
+        }
+        spotlightFadeAnim = android.animation.ValueAnimator.ofFloat(start, target);
+        spotlightFadeAnim.setDuration(durationMs);
+        spotlightFadeAnim.setInterpolator(HomeTheme.EASE);
+        spotlightFadeAnim.addUpdateListener(anim -> {
+            spotlightFade = (float) anim.getAnimatedValue();
+            applySpotlightAlpha();
+        });
+        spotlightFadeAnim.start();
+    }
+
     private void moveSpotlightToAction(View card, int scrollX) {
+        focusedStripTile = null;
         focusedActionCard = card;
         targetActionScrollX = scrollX;
         Runnable place = () -> {
@@ -1350,13 +1412,15 @@ final class HomeAppsOverlay {
             float tx = pt[0] - spotlight.getWidth() * 0.5f;
             float ty = pt[1] - spotlight.getHeight() * 0.5f;
             spotlight.animate().cancel();
-            if (spotlight.getAlpha() < 0.05f) {
+            float ownerAlpha = spotlightOwnerAlpha();
+            if (spotlight.getAlpha() < 0.05f || ownerAlpha < 0.5f) {
                 spotlight.setTranslationX(tx);
                 spotlight.setTranslationY(ty);
-                spotlight.animate().alpha(1f).setDuration(160).setInterpolator(HomeTheme.EASE).start();
+                animateSpotlightFade(1f, 160L);
             } else {
-                spotlight.animate().translationX(tx).translationY(ty).alpha(1f)
+                spotlight.animate().translationX(tx).translationY(ty)
                         .setDuration(220).setInterpolator(HomeTheme.EASE).start();
+                animateSpotlightFade(1f, 160L);
             }
         };
         if (actionScroll.getHeight() > 0) place.run();
@@ -1364,6 +1428,7 @@ final class HomeAppsOverlay {
     }
 
     private void moveSpotlightTo(View card, int scrollX) {
+        focusedActionCard = null;
         focusedStripTile = card;
         targetStripScrollX = scrollX;
         Runnable place = () -> {
@@ -1372,13 +1437,15 @@ final class HomeAppsOverlay {
             float tx = pt[0] - spotlight.getWidth() * 0.5f;
             float ty = pt[1] - spotlight.getHeight() * 0.5f;
             spotlight.animate().cancel();
-            if (spotlight.getAlpha() < 0.05f) {
+            float ownerAlpha = spotlightOwnerAlpha();
+            if (spotlight.getAlpha() < 0.05f || ownerAlpha < 0.5f) {
                 spotlight.setTranslationX(tx);
                 spotlight.setTranslationY(ty);
-                spotlight.animate().alpha(1f).setDuration(160).setInterpolator(HomeTheme.EASE).start();
+                animateSpotlightFade(1f, 160L);
             } else {
-                spotlight.animate().translationX(tx).translationY(ty).alpha(1f)
+                spotlight.animate().translationX(tx).translationY(ty)
                         .setDuration(220).setInterpolator(HomeTheme.EASE).start();
+                animateSpotlightFade(1f, 160L);
             }
         };
         if (hScroll.getHeight() > 0) place.run();
