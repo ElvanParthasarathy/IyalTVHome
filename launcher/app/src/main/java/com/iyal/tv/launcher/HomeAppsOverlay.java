@@ -1352,16 +1352,7 @@ final class HomeAppsOverlay {
     }
 
     private float spotlightOwnerAlpha() {
-        if (focusedActionCard != null) {
-            float clamped = HomeTheme.clamp01(floatProgress);
-            float ap = HomeTheme.clamp01(actionProgress);
-            return HomeTheme.clamp01((clamped - 0.16f) / 0.64f)
-                    * HomeTheme.clamp01((ap - 0.50f) / 0.44f);
-        }
-        if (focusedStripTile != null) {
-            return 0f;
-        }
-        return lastSpotlightOwnerAlpha;
+        return 0f;
     }
 
     private void applySpotlightAlpha() {
@@ -1394,25 +1385,8 @@ final class HomeAppsOverlay {
         focusedStripTile = null;
         focusedActionCard = card;
         targetActionScrollX = scrollX;
-        Runnable place = () -> {
-            if (focusedActionCard != card) return;
-            float[] pt = actionSpotlightCenter();
-            float tx = pt[0] - spotlight.getWidth() * 0.5f;
-            float ty = pt[1] - spotlight.getHeight() * 0.5f;
-            spotlight.animate().cancel();
-            float ownerAlpha = spotlightOwnerAlpha();
-            if (spotlight.getAlpha() < 0.05f || ownerAlpha < 0.5f) {
-                spotlight.setTranslationX(tx);
-                spotlight.setTranslationY(ty);
-                animateSpotlightFade(1f, 160L);
-            } else {
-                spotlight.animate().translationX(tx).translationY(ty)
-                        .setDuration(220).setInterpolator(HomeTheme.EASE).start();
-                animateSpotlightFade(1f, 160L);
-            }
-        };
-        if (actionScroll.getHeight() > 0) place.run();
-        else card.post(place);
+        spotlight.animate().cancel();
+        animateSpotlightFade(0f, 120L);
     }
 
     private void moveSpotlightTo(View card) {

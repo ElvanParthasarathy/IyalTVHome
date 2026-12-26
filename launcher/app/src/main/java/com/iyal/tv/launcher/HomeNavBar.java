@@ -254,8 +254,8 @@ final class HomeNavBar {
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
                 if (!f && v.isSelected()) return;
-                // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted flat above More Apps / Settings.
-                v.animate().scaleX(f ? 4f / 3f : 1f).scaleY(f ? 4f / 3f : 1f)
+                // 85x48 -> 102x57.6dp (1.20x), aligned uniformly inside the 58dp pill with zero shadow.
+                v.animate().scaleX(f ? 1.20f : 1f).scaleY(f ? 1.20f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                         .setInterpolator(HomeTheme.EASE).start();
                 v.setTranslationZ(f ? 2.5f * theme.d : 0f);

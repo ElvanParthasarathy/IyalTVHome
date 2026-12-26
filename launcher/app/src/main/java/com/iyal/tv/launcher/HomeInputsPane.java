@@ -428,26 +428,8 @@ final class HomeInputsPane {
     }
 
     private void moveSpotlightTo(View card) {
-        if (card == null) return;
-        card.post(() -> {
-            if (focusedTile != card) return;
-            int[] cLoc = new int[2];
-            int[] rLoc = new int[2];
-            card.getLocationInWindow(cLoc);
-            root.getLocationInWindow(rLoc);
-            float cx = (cLoc[0] - rLoc[0]) + card.getWidth() * 0.5f;
-            float cy = (cLoc[1] - rLoc[1]) + card.getHeight() * 0.5f;
-            float tx = cx - spotlight.getWidth() * 0.5f;
-            float ty = cy - spotlight.getHeight() * 0.5f;
-            spotlight.animate().cancel();
-            if (spotlight.getAlpha() < 0.05f) {
-                spotlight.setTranslationX(tx);
-                spotlight.setTranslationY(ty);
-                spotlight.animate().alpha(1f).setDuration(160).setInterpolator(HomeTheme.EASE).start();
-            } else {
-                spotlight.animate().translationX(tx).translationY(ty).alpha(1f)
-                        .setDuration(180).setInterpolator(HomeTheme.EASE).start();
-            }
-        });
+        // Card spotlight removed behind Input tiles; navbar torch-light glow remains intact.
+        spotlight.animate().cancel();
+        spotlight.setAlpha(0f);
     }
 }
