@@ -31,7 +31,7 @@ final class HomeSettingsPane {
     static final long TILE_FOCUS_MS = 400L;
     static final long TILE_KEYDOWN_MS = 67L;
     static final long TILE_KEYUP_MS = 267L;
-    static final int TILE_GAP_DP = 20;
+    static final int TILE_GAP_DP = 12;
     private static final LinearInterpolator LINEAR = new LinearInterpolator();
 
     interface Callbacks {

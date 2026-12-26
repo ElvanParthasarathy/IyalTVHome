@@ -44,9 +44,9 @@ final class HomeAppsOverlay {
     private final FrameLayout root;
 
     private static final float HOME_STRIP_SHIFT_DP = 9.75f;
-    private static final float HOME_ACTION_TUCK_DP = 39.0f;
+    private static final float HOME_ACTION_TUCK_DP = 38.0f;
     private static final float ACTION_REST_TOP_DP = 224f;
-    private static final float ACTION_ROW_GAP_DP = 20f;
+    private static final float ACTION_ROW_GAP_DP = 12f;
     private static final float HEADER_HEIGHT_DP = 24f;
     private static final float CONTENT_TOP_DP = 283f;
     private static final float BEVEL_SHADOW_PAD_DP = 20f;
@@ -882,7 +882,7 @@ final class HomeAppsOverlay {
             tray.setPadding(trayPad, trayPad, trayPad, trayPad);
             GradientDrawable trayBg = new GradientDrawable();
             trayBg.setColor(HomeTheme.GRAY_700);
-            trayBg.setCornerRadius(16.0f * theme.d);
+            trayBg.setCornerRadius(12.0f * theme.d);
             tray.setBackground(trayBg);
             fullGridTrayHost.addView(tray, HomeTheme.matchParent());
 
