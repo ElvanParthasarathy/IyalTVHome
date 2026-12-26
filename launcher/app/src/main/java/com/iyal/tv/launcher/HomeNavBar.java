@@ -240,7 +240,7 @@ final class HomeNavBar {
         for (int i = 0; i < pinnedCount; i++) {
             final int idx = i;
             FrameLayout card = HomeAppGrid.buildSharpBannerSurface(
-                    activity, theme, adapter, idx, HomeTheme.PINNED_RADIUS_DP * theme.d, false);
+                    activity, theme, adapter, idx, HomeTheme.PINNED_RADIUS_DP * theme.d);
             card.setFocusable(true);
             card.setClickable(true);
             card.setLongClickable(true);

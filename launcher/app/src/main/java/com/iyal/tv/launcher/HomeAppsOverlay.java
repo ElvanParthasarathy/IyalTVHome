@@ -978,7 +978,7 @@ final class HomeAppsOverlay {
         outer.setClipToPadding(false);
 
         FrameLayout surface = HomeAppGrid.buildSharpBannerSurface(
-                activity, theme, adapter, appIdx, HomeTheme.CARD_RADIUS_DP * theme.d, true);
+                activity, theme, adapter, appIdx, HomeTheme.CARD_RADIUS_DP * theme.d);
         outer.addView(surface, HomeTheme.matchParent());
 
         int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
@@ -1269,8 +1269,7 @@ final class HomeAppsOverlay {
         lastAppIndex = index;
 
         String label = adapter.labelAt(index);
-        Drawable art = adapter.bannerAt(index);
-        if (art == null) art = adapter.iconAt(index);
+        Drawable art = adapter.homeBannerAt(theme, index);
 
         miniTitle.animate().cancel();
         artPreview.animate().cancel();
@@ -1281,9 +1280,8 @@ final class HomeAppsOverlay {
                 miniTitle.setText(label);
                 miniTitle.animate().alpha(1f).setStartDelay(0).setDuration(180).setInterpolator(HomeTheme.EASE).start();
             }).start();
-            final Drawable finalArt = art;
             artPreview.animate().alpha(0f).setStartDelay(delay).setDuration(80).withEndAction(() -> {
-                artPreview.setImageBitmap(renderMaskedArt(finalArt));
+                artPreview.setImageBitmap(renderMaskedArt(art));
                 artPreview.invalidate();
                 artPreview.animate().alpha(1f).setStartDelay(0).setDuration(200).setInterpolator(HomeTheme.EASE).start();
             }).start();

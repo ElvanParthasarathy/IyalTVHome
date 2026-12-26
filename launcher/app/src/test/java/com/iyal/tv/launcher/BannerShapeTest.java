@@ -1,11 +1,20 @@
 package com.iyal.tv.launcher;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
 public class BannerShapeTest {
+    @Test
+    public void missingIconUsesUpToTwoWordInitials() {
+        assertEquals("MX", AppAdapter.initials("  media   x player "));
+        assertEquals("L", AppAdapter.initials("luna"));
+        assertEquals("திV", AppAdapter.initials("திரை Video"));
+        assertEquals("?", AppAdapter.initials("  "));
+    }
+
     @Test
     public void wideBannersAreKept() {
         assertTrue(AppAdapter.isBannerShaped(320, 180));

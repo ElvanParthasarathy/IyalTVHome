@@ -401,7 +401,7 @@ final class HomeAppGrid {
         outer.setClipToPadding(false);
 
         FrameLayout surface = buildSharpBannerSurface(
-                activity, theme, adapter, appIndex, HomeTheme.CARD_RADIUS_DP * theme.d, true);
+                activity, theme, adapter, appIndex, HomeTheme.CARD_RADIUS_DP * theme.d);
         outer.addView(surface, HomeTheme.matchParent());
 
         View bevel = new View(activity);
@@ -477,22 +477,9 @@ final class HomeAppGrid {
     }
 
     static FrameLayout buildSharpBannerSurface(Activity activity, HomeTheme theme, AppAdapter adapter,
-                                               int appIndex, float radius, boolean showFallbackLabel) {
-        final int accent = HomeTheme.brandColor(adapter.packageAt(appIndex), adapter.ambientColorAt(appIndex));
-        final String label = adapter.labelAt(appIndex);
-        final Drawable banner = adapter.bannerAt(appIndex);
-        final Drawable icon = adapter.iconAt(appIndex);
-
+                                               int appIndex, float radius) {
         FrameLayout card = new FrameLayout(activity);
-        if (banner == null) {
-            GradientDrawable bg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{HomeTheme.darken(accent, 0.85f), HomeTheme.darken(accent, 0.42f)});
-            bg.setCornerRadius(radius);
-            card.setBackground(bg);
-        } else {
-            card.setBackgroundColor(0xFF1A1A1A);
-        }
+        card.setBackgroundColor(HomeTheme.BG_BASE);
         card.setClipToOutline(true);
         card.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -501,35 +488,10 @@ final class HomeAppGrid {
             }
         });
 
-        if (banner != null) {
-            ImageView iv = new ImageView(activity);
-            iv.setImageDrawable(banner);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            card.addView(iv, HomeTheme.matchParent());
-        } else {
-            LinearLayout fallback = new LinearLayout(activity);
-            fallback.setOrientation(LinearLayout.VERTICAL);
-            fallback.setGravity(Gravity.CENTER);
-            if (icon != null) {
-                ImageView iv = new ImageView(activity);
-                iv.setImageDrawable(icon);
-                int isz = theme.dp(showFallbackLabel ? 42 : 24);
-                fallback.addView(iv, new LinearLayout.LayoutParams(isz, isz));
-            }
-            if (showFallbackLabel && !label.isEmpty()) {
-                TextView tv = new TextView(activity);
-                tv.setText(label);
-                tv.setTextColor(0xFFFFFFFF);
-                tv.setTextSize(11.5f);
-                tv.setTypeface(theme.fontMedium);
-                tv.setSingleLine(true);
-                tv.setEllipsize(TextUtils.TruncateAt.END);
-                tv.setGravity(Gravity.CENTER);
-                tv.setPadding(theme.dp(8), theme.dp(4), theme.dp(8), 0);
-                fallback.addView(tv);
-            }
-            card.addView(fallback, HomeTheme.matchParent());
-        }
+        ImageView iv = new ImageView(activity);
+        iv.setImageDrawable(adapter.homeBannerAt(theme, appIndex));
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        card.addView(iv, HomeTheme.matchParent());
         return card;
     }
 

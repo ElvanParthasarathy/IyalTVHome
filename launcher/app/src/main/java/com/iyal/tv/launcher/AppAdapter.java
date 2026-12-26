@@ -769,6 +769,24 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return position >= 0 && position < items.size() ? items.get(position).banner : null;
     }
 
+    Drawable homeBannerAt(HomeTheme theme, int position) {
+        Drawable banner = bannerAt(position);
+        return banner != null ? banner : new AppFallbackDrawable(theme, labelAt(position), iconAt(position));
+    }
+
+    static String initials(String name) {
+        StringBuilder result = new StringBuilder();
+        int count = 0;
+        java.text.BreakIterator letters = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT);
+        for (String word : name.trim().split("\\s+")) {
+            if (word.isEmpty()) continue;
+            letters.setText(word);
+            result.append(word, 0, letters.next());
+            if (++count == 2) break;
+        }
+        return result.length() == 0 ? "?" : result.toString().toUpperCase(java.util.Locale.ROOT);
+    }
+
     Drawable iconAt(int position) {
         return position >= 0 && position < items.size() ? items.get(position).icon : null;
     }
