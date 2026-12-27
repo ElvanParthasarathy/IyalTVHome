@@ -144,6 +144,7 @@ final class HomeShell {
 
         // 4. Settings 5x2 grid pane
         settingsPane = new HomeSettingsPane(activity, theme, new HomeSettingsPane.Callbacks() {
+            @Override public void onNetwork() { actions.onNetwork(); }
             @Override public void onNotifications() {
                 if (notifOverlay.openNative()) return;
                 setMode(Mode.NOTIFICATIONS, true);
@@ -263,7 +264,7 @@ final class HomeShell {
                 actions.onNetwork();
             }
             @Override public void onAudioOutputClicked() {
-                actions.onAudioOutput();
+                actions.onSystemAction(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS);
             }
             @Override public void onMoreAppsClicked() {
                 appsFromHome = false;
@@ -437,10 +438,18 @@ final class HomeShell {
     }
 
     void focusDefault() {
-        setMode(Mode.HOME, false);
-        navBar.homeBtn().requestFocus();
+        cancelTabSwap();
+        if (movingMode) finishMove(false);
+        if (optionsDrawer.isOpen()) optionsDrawer.close();
+        if (appsOverlay.isShowingFullGrid()) appsOverlay.closeFullGridHidden();
+        appsOverlay.resetActionScroll();
+        gridReturn = GridReturn.STRIP;
+        appsFromHome = true;
         lastDockFocus = navBar.homeBtn();
-        queueShelf();
+        setMode(Mode.HOME, false);
+        spring.snapTo(0f);
+        navBar.homeBtn().requestFocus();
+        showShelf();
     }
 
     boolean handleKey(KeyEvent event) {

@@ -159,27 +159,27 @@ final class HomeOptionsDrawer {
         list.removeAllViews();
         firstItem = null;
 
-        addOption(isTamil ? "நகர்த்து" : "Move", () -> {
+        addOption(isTamil ? "நகர்த்து" : "Move", R.drawable.ic_option_move, () -> {
             close();
             callbacks.onMove(idx);
         });
         if (showMoveToFront && idx > 0) {
-            addOption(isTamil ? "முதலில் வை" : "Move to front", () -> {
+            addOption(isTamil ? "முதலில் வை" : "Move to front", R.drawable.ic_option_front, () -> {
                 close();
                 callbacks.onMoveToFront(idx);
             });
         }
-        addOption(isTamil ? "திற" : "Open", () -> {
+        addOption(isTamil ? "திற" : "Open", R.drawable.ic_option_open, () -> {
             close();
             callbacks.onOpen(idx);
         });
         if (pkg != null) {
-            addOption(isTamil ? "மேலும் தகவல்" : "More Info", () -> {
+            addOption(isTamil ? "மேலும் தகவல்" : "More Info", R.drawable.ic_option_info, () -> {
                 close();
                 callbacks.onMoreInfo(pkg);
             });
             if (showUninstall) {
-                addOption(isTamil ? "நீக்கு" : "Uninstall", () -> {
+                addOption(isTamil ? "நீக்கு" : "Uninstall", R.drawable.ic_option_delete, () -> {
                     close();
                     callbacks.onUninstall(pkg);
                 });
@@ -264,10 +264,15 @@ final class HomeOptionsDrawer {
         }).start();
     }
 
-    private void addOption(String label, Runnable onClick) {
+    private void addOption(String label, int icon, Runnable onClick) {
         TextView tv = new TextView(activity);
         tv.setId(View.generateViewId());
         tv.setText(label);
+        android.graphics.drawable.Drawable glyph = activity.getDrawable(icon).mutate();
+        glyph.setTint(HomeTheme.GRAY_50);
+        glyph.setBounds(0, 0, theme.dp(22), theme.dp(22));
+        tv.setCompoundDrawablesRelative(null, null, glyph, null);
+        tv.setCompoundDrawablePadding(theme.dp(12));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         tv.setTypeface(theme.fontMedium);
         tv.setTextColor(HomeTheme.GRAY_50);

@@ -257,12 +257,12 @@ final class HomeHeroView {
         @Override
         protected void onDraw(Canvas canvas) {
             if (count < 2) return;
-            float start = Math.max(0f, Math.min(count - 5f, currentPos - 2f));
-            for (int i = (int) start; i < count && i < start + 5; i++) {
+            float start = Math.max(0f, Math.min(count - 3f, currentPos - 1f));
+            for (int i = (int) start; i < count && i < start + 3; i++) {
                 float slot = i - start;
                 float centerX = FIRST_CENTER + slot * SPACING;
                 float ratio = HomeTheme.clamp01(Math.abs(currentPos - i));
-                float edgeAlpha = HomeTheme.clamp01(Math.min(slot + 1, 5 - slot));
+                float edgeAlpha = HomeTheme.clamp01(Math.min(slot + 1, 3 - slot));
                 float inv = 1f - ratio;
                 float w = (INACTIVE_SZ * ratio) + (ACTIVE_W * inv);
                 float h = (INACTIVE_SZ * ratio) + (ACTIVE_H * inv);

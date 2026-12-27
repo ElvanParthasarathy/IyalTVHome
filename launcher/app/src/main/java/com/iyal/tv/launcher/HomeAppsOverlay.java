@@ -112,6 +112,7 @@ final class HomeAppsOverlay {
     private float lastSpotlightOwnerAlpha = 0f;
     private android.animation.ValueAnimator spotlightFadeAnim;
     private boolean showingFullGrid = false;
+    private boolean fullGridFromActions;
     private boolean isTamil = false;
     private boolean builtOnce = false;
     private AppAdapter gridAdapter;
@@ -733,14 +734,14 @@ final class HomeAppsOverlay {
         showingFullGrid = false;
         stripPane.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         stripPane.setVisibility(View.VISIBLE);
-        View restore = restoreFocusTarget();
+        View restore = fullGridFromActions ? (lastActionWasMyApps ? myAppsCard : getMoreCard) : restoreFocusTarget();
         if (restore != null) restore.requestFocus();
         fullGridPane.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         fullGridPane.setVisibility(View.GONE);
         callbacks.onFullGridChanged(false);
         stripPane.post(() -> {
             if (showingFullGrid || stripPane.hasFocus() || !stripPane.isShown()) return;
-            View target = restoreFocusTarget();
+            View target = fullGridFromActions ? (lastActionWasMyApps ? myAppsCard : getMoreCard) : restoreFocusTarget();
             if (target != null) target.requestFocus();
         });
     }
@@ -764,7 +765,8 @@ final class HomeAppsOverlay {
         if (gridAdapter != null && gridTilesByIdx.isEmpty()) buildGrid(gridAdapter);
         stripExpander.stop();
         actionExpander.stop();
-        resetActionScroll();
+        fullGridFromActions = actionsFocused && actionRow.hasFocus();
+        if (!fullGridFromActions) resetActionScroll();
         showingFullGrid = true;
         callbacks.onFullGridChanged(true);
         fullGridPane.animate().cancel();

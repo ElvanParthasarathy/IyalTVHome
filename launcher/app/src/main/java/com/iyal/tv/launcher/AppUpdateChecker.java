@@ -102,7 +102,7 @@ final class AppUpdateChecker {
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject a = assets.optJSONObject(i);
-                    if (a != null && matchesBuild(a.optString("name", ""), BuildConfig.GOOGLE_ACCOUNTS_ENABLED)) {
+                    if (a != null && matchesBuild(a.optString("name", ""), BuildConfig.TARGET_GOOGLE_TV)) {
                         apkUrl = a.optString("browser_download_url", "");
                         break;
                     }

@@ -37,7 +37,6 @@ final class ProfilePicker extends FrameLayout {
 
     private static final int BG = 0xFF121212, TEXT = 0xFFF0F0F0, DIM = 0xFFC2C2C2, ACCENT = 0xFFF0F0F0;
     private final Listener listener;
-    private final Runnable onAddGoogleAccount;
     private Runnable onManageAccounts;
     private final float d;
     private boolean editMode;
@@ -50,13 +49,8 @@ final class ProfilePicker extends FrameLayout {
     private View previewHost;
 
     ProfilePicker(Context context, Listener listener) {
-        this(context, listener, null);
-    }
-
-    ProfilePicker(Context context, Listener listener, Runnable onAddGoogleAccount) {
         super(context);
         this.listener = listener;
-        this.onAddGoogleAccount = onAddGoogleAccount;
         this.d = context.getResources().getDisplayMetrics().density;
         // Exact Fire TV charcoal background (zero bluish Google TV radial tint)
         setBackgroundColor(BG);
@@ -204,9 +198,7 @@ final class ProfilePicker extends FrameLayout {
             else if (first == null && active == null) first = tile;
         }
         View add = tile(null, getContext().getString(R.string.profile_add), true);
-        add.setOnClickListener(v -> {
-            if (onAddGoogleAccount != null) onAddGoogleAccount.run();
-        });
+        add.setOnClickListener(v -> showEditor(null, false));
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams((int) (126 * d), ViewGroup.LayoutParams.WRAP_CONTENT);
         if (!profiles.isEmpty()) addLp.setMarginStart((int) (17.5f * d));
         row.addView(add, addLp);
@@ -217,7 +209,7 @@ final class ProfilePicker extends FrameLayout {
         TextView pill = button(getContext().getString(R.string.manage_accounts));
         pill.setOnClickListener(v -> {
             if (onManageAccounts != null) onManageAccounts.run();
-            else openSystemAccounts(getContext());
+            else showChooser();
         });
         pill.setPadding((int) (24 * d), 0, (int) (24 * d), 0);
         pill.setMinWidth((int) (228 * d));
@@ -761,62 +753,4 @@ final class ProfilePicker extends FrameLayout {
         this.onManageAccounts = r;
     }
 
-    static void openAccountSync(Context ctx, String email) {
-        if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED && email != null && !email.isEmpty()) {
-            android.content.pm.PackageManager pm = ctx.getPackageManager();
-            android.content.Intent accountSync = new android.content.Intent()
-                    .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity")
-                    .putExtra("account", new android.accounts.Account(email, "com.google"))
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (pm.resolveActivity(accountSync, 0) != null) {
-                try {
-                    ctx.startActivity(accountSync);
-                    return;
-                } catch (Exception ignored) {}
-            }
-        }
-        openSystemAccounts(ctx);
-    }
-
-    static void openSystemAccounts(Context ctx) {
-        android.content.pm.PackageManager pm = ctx.getPackageManager();
-        android.content.Intent accounts = new android.content.Intent()
-                .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountsActivity")
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (pm.resolveActivity(accounts, 0) != null) {
-            try {
-                ctx.startActivity(accounts);
-                return;
-            } catch (Exception ignored) {}
-        }
-        android.content.Intent sync = new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (pm.resolveActivity(sync, 0) != null) {
-            try {
-                ctx.startActivity(sync);
-                return;
-            } catch (Exception ignored) {}
-        }
-        // Mi TV (Android 9) lacks AccountsActivity and ACTION_SYNC_SETTINGS; AccountSyncActivity crashes
-        // with NPE if started without a valid parcelable Account extra.
-        if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED) {
-            try {
-                android.accounts.Account[] google = android.accounts.AccountManager.get(ctx).getAccountsByType("com.google");
-                if (google != null && google.length > 0) {
-                    android.content.Intent accountSync = new android.content.Intent()
-                            .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity")
-                            .putExtra("account", google[0])
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (pm.resolveActivity(accountSync, 0) != null) {
-                        ctx.startActivity(accountSync);
-                        return;
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-        try {
-            ctx.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception ignored) {}
-    }
 }

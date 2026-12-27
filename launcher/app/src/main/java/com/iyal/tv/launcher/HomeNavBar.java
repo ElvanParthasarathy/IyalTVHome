@@ -160,22 +160,6 @@ final class HomeNavBar {
         bar.addView(profileBtn);
         leftIcons.add(profileBtn);
 
-        recentBtn = makeQuickIcon(R.drawable.ic_recent_nav,
-                isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened", 0xFF343B47,
-                theme.dp(ICON_BOX_DP), callbacks::onRecentClicked);
-        recentBtn.setId(View.generateViewId());
-        bar.addView(recentBtn);
-        leftIcons.add(recentBtn);
-
-        wifiLabel = isTamil ? "வைஃபை" : "Wi-Fi";
-        wifiBtn = makeQuickIcon(R.drawable.ic_wifi_nav,
-                wifiLabel, 0xFF264047,
-                theme.dp(ICON_BOX_DP), callbacks::onWifiClicked);
-        wifiBtn.setId(View.generateViewId());
-        wifiIcon = findQuickIconImage(wifiBtn);
-        bar.addView(wifiBtn);
-        leftIcons.add(wifiBtn);
-
         if (callbacks.hasInputs()) {
             inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
                     isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
@@ -187,17 +171,33 @@ final class HomeNavBar {
             leftIcons.add(inputsBtn);
         }
 
+        wifiLabel = isTamil ? "வைஃபை" : "Wi-Fi";
+        wifiBtn = makeQuickIcon(R.drawable.ic_wifi_nav,
+                wifiLabel, 0xFF264047,
+                theme.dp(ICON_BOX_DP), callbacks::onWifiClicked);
+        wifiBtn.setId(View.generateViewId());
+        wifiIcon = findQuickIconImage(wifiBtn);
+        bar.addView(wifiBtn);
+        leftIcons.add(wifiBtn);
+
+        btBtn = makeQuickIcon(R.drawable.ic_bt_nav,
+                isTamil ? "புளூடூத்" : "Bluetooth", 0xFF2F3A52,
+                theme.dp(ICON_BOX_DP), callbacks::onAudioOutputClicked);
+        btBtn.setId(View.generateViewId());
+        bar.addView(btBtn);
+        leftIcons.add(btBtn);
+
         homeBtn = makeHomeButton();
         homeBtn.setId(View.generateViewId());
         bar.addView(homeBtn);
         leftIcons.add(homeBtn);
 
-        btBtn = makeQuickIcon(R.drawable.ic_bt_nav,
-                isTamil ? "ஒலி வெளியீடு" : "Audio output", 0xFF2F3A52,
-                theme.dp(ICON_BOX_DP), callbacks::onAudioOutputClicked);
-        btBtn.setId(View.generateViewId());
-        bar.addView(btBtn);
-        leftIcons.add(btBtn);
+        recentBtn = makeQuickIcon(R.drawable.ic_recent_nav,
+                isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened", 0xFF343B47,
+                theme.dp(ICON_BOX_DP), callbacks::onRecentClicked);
+        recentBtn.setId(View.generateViewId());
+        bar.addView(recentBtn);
+        leftIcons.add(recentBtn);
 
         // Share the absent Inputs slot across shortcuts, keeping both ends anchored.
         if (inputsBtn == null) {

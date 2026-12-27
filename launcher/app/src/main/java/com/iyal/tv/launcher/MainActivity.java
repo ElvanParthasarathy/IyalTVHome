@@ -655,12 +655,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         applyProfile();
                     }
                 }
-                @Override public void onAddAccount() { openSystemAddAccount(); }
+                @Override public void onAddAccount() { openAddLocalProfile(); }
                 @Override public void onManageAccounts() {
                     panelOpener = getCurrentFocus();
                     openSettingsSubpage(HomeShell.SUB_PROFILES);
                 }
-                @Override public void onNetwork() { panelOpener = getCurrentFocus(); openNetworkPill(); }
+                @Override public void onNetwork() {
+                    panelOpener = getCurrentFocus();
+                    requestWifiNamePermission();
+                    openNetworkPill();
+                }
                 @Override public HomeShell.NetworkState networkState() { return readHomeNetworkState(); }
                 @Override public void onAudioOutput() {
                     panelOpener = getCurrentFocus();
@@ -675,7 +679,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     openSettingsSubpage(page);
                 }
                 @Override public void onSystemAction(String settingsAction) {
-                    openSliding(systemIntent(settingsAction));
+                    panelOpener = getCurrentFocus();
+                    openSliding(Settings.ACTION_BLUETOOTH_SETTINGS.equals(settingsAction)
+                            ? pairingIntent() : systemIntent(settingsAction));
                 }
                 @Override public void onSaveOrder() {
                     List<String> keys = adapter.movableKeys();
@@ -785,6 +791,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (openSettingsIfAsked(intent)) return;
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenRemapPage = false; reopenLeft = false; panelOpener = null; }   // Home: no panel
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        closePopup(openPopup);
+        if (profilePicker != null) {
+            ViewGroup parent = (ViewGroup) profilePicker.getParent();
+            if (parent != null) parent.removeView(profilePicker);
+            profilePicker = null;
+            root.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        }
+        if (homeShell != null) {
+            homeShell.focusDefault();
+            return;
+        }
         grid.scrollToPosition(0);
         lastFocused = 0;
         lastFocusedKey = adapter.getItemCount() > 0 ? adapter.keyAt(0) : null;
@@ -826,16 +843,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         restartIdleClock();
         promptsPaused = false;
-        Profiles.syncGoogleAccounts(this);
-        if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED
-                && checkSelfPermission(android.Manifest.permission.GET_ACCOUNTS) != PackageManager.PERMISSION_GRANTED) {
-            if (!askedGetAccounts) {
-                askedGetAccounts = true;
-                requestPermissions(new String[]{android.Manifest.permission.GET_ACCOUNTS}, REQ_GET_ACCOUNTS);
-            }
-        } else if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED) {
-            Profiles.ensureFallbackIfEmpty(this);
-        }
+        Profiles.ensureFallbackIfEmpty(this);
         if (homeShell != null) {
             homeShell.refreshProfile();
             homeShell.refreshStatus();
@@ -3952,27 +3960,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private HomeShell homeShell;
     private TextView btnProfile;
 
-    /** At start: if no accounts exist yet, launch Google Sign-In directly; else show "Who's watching?". */
+    /** Local profiles keep their names, avatars and per-person app order on this device. */
     private void startProfileFlow() {
-        if (!BuildConfig.GOOGLE_ACCOUNTS_ENABLED) {
-            profileChosen = true;
-            applyProfile();
+        Profiles.ensureFallbackIfEmpty(this);
+        if (!profileChosen && !Profiles.chosenThisBoot(this)) {
+            showProfilePicker(false, null, true);
             return;
         }
-        Profiles.syncGoogleAccounts(this);
-        if (!profileChosen) {
-            java.util.List<Profiles.Profile> all = Profiles.list(this);
-            if (all.isEmpty()) {
-                getWindow().getDecorView().post(() -> openAddGoogleAccount(false));
-                return;
-            }
-            if (Profiles.chosenThisBoot(this)) {
-                profileChosen = true;
-            } else {
-                showProfilePicker(false, null, true);
-                return;
-            }
-        }
+        profileChosen = true;
         applyProfile();
     }
 
@@ -4045,7 +4040,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     else focusTile(Math.min(Math.max(0, lastFocused), Math.max(0, adapter.appCount() - 1)));
                 });
             }).start();
-        }, () -> openSystemAddAccount());
+        });
         profilePicker.setOnManageAccounts(() -> {
             final ProfilePicker picker = profilePicker;
             if (picker == null) return;
@@ -4100,7 +4095,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             ((SidePopup) popup).backHandler = null;
         }
-        Profiles.syncGoogleAccounts(this);
         Profiles.Profile active = Profiles.active(this);
         for (Profiles.Profile p : Profiles.list(this)) {
             View row = addMenuRow(rows, popup, R.drawable.ic_menu_person, p.name, () -> {
@@ -4118,94 +4112,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 setRowStatus(row, email);
             }
         }
-        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> openSystemAddAccount());
+        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> openAddLocalProfile());
         add.getLayoutParams().height = h;
-        View device = addMenuRow(rows, popup, R.drawable.ic_tile_system, getString(R.string.account_device_settings), () -> ProfilePicker.openSystemAccounts(this));
-        device.getLayoutParams().height = h;
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_GOOGLE_SIGN_IN) {
-            if (resultCode != RESULT_OK || data == null) return; // user pressed Back — cancel silently
-            try {
-                com.google.android.gms.tasks.Task<com.google.android.gms.auth.api.signin.GoogleSignInAccount> task =
-                        com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data);
-                com.google.android.gms.auth.api.signin.GoogleSignInAccount acct =
-                        task.getResult(com.google.android.gms.common.api.ApiException.class);
-                if (acct != null && acct.getEmail() != null) {
-                    String photo = acct.getPhotoUrl() != null ? acct.getPhotoUrl().toString() : null;
-                    Profiles.saveGoogleProfile(this, acct.getEmail(), acct.getDisplayName(), photo,
-                            () -> runOnUiThread(() -> applyProfile()));
-                    applyProfile();
-                    recreate();
-                }
-            } catch (Exception ignored) {
-                // Silent cancel/failure avoids noisy error toasts on Back
-            }
+    private void openAddLocalProfile() {
+        showProfilePicker(true, null);
+    }
+
+    private static final int REQ_WIFI_NAME = 9102;
+
+    private void requestWifiNamePermission() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION}, REQ_WIFI_NAME);
         }
     }
 
-    private static final int REQ_GOOGLE_SIGN_IN = 9101;
-    private static final int REQ_GET_ACCOUNTS = 9102;
-    private boolean askedGetAccounts = false;
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+    @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                                    @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_GET_ACCOUNTS) {
-            if (!Profiles.syncGoogleAccounts(this)) {
-                Profiles.ensureFallbackIfEmpty(this);
-            }
-            if (homeShell != null) {
-            homeShell.refreshProfile();
-            homeShell.refreshStatus();
-        }
-        }
-    }
-
-    private void openAddGoogleAccount(boolean forceChooser) {
-        try {
-            com.google.android.gms.auth.api.signin.GoogleSignInOptions gso =
-                    new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
-                            com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
-                            .requestEmail()
-                            .requestProfile()
-                            .build();
-            com.google.android.gms.auth.api.signin.GoogleSignInClient client =
-                    com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, gso);
-            if (forceChooser) {
-                client.signOut().addOnCompleteListener(t -> {
-                    try {
-                        startActivityForResult(client.getSignInIntent(), REQ_GOOGLE_SIGN_IN);
-                    } catch (Exception ignored) {
-                        openSystemAddAccount();
-                    }
-                });
-            } else {
-                startActivityForResult(client.getSignInIntent(), REQ_GOOGLE_SIGN_IN);
-            }
-            return;
-        } catch (Exception ignored) {}
-        openSystemAddAccount();
-    }
-
-    private void openSystemAccounts() {
-        ProfilePicker.openSystemAccounts(this);
-    }
-
-    private void openSystemAddAccount() {
-        Intent intent = new Intent(android.provider.Settings.ACTION_ADD_ACCOUNT);
-        intent.putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"});
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (Exception ignored) {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored2) {}
+        if (requestCode == REQ_WIFI_NAME) {
+            updateWifiLabel();
+            if (homeShell != null) homeShell.refreshStatus();
         }
     }
 
@@ -4265,11 +4195,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             addMenuRow(rows, popup, R.drawable.ic_menu_person, getString(R.string.profile_switch_to, p.name), () -> switchProfile(p))
                     .getLayoutParams().height = h;
         }
-        if (!email.isEmpty()) {
-            addMenuRow(rows, popup, R.drawable.ic_tile_system, getString(R.string.account_sync_manage),
-                    () -> ProfilePicker.openAccountSync(this, email))
-                    .getLayoutParams().height = h;
-        }
+
         addMenuRow(rows, popup, R.drawable.ic_settings, getString(R.string.profile_edit_one), () -> showProfilePicker(true, p))
                 .getLayoutParams().height = h;
         if (!Profiles.isMain(this, p.id)) {
@@ -4282,7 +4208,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int hiddenCount = Profiles.hidden(this, p.id).size();
             if (hiddenCount > 0) setRowStatus(apps, String.valueOf(hiddenCount));
         }
-        if (email.isEmpty() && Profiles.list(this).size() > 1) {
+        if (Profiles.list(this).size() > 1) {
             addMenuRow(rows, popup, R.drawable.ic_menu_delete, getString(R.string.profile_delete), () -> {
                 Profiles.delete(this, p.id);
                 Profiles.Profile now = Profiles.active(this);

@@ -39,6 +39,7 @@ final class HomeSettingsPane {
         void onSettingsSubpage(int page);
         void onTileFocused();
         void onNotifications();
+        void onNetwork();
     }
 
     private final Activity activity;
@@ -106,26 +107,24 @@ final class HomeSettingsPane {
         firstTile = null;
 
         Object[][] items = new Object[][]{
-                {R.drawable.ic_tile_system, activity.getString(R.string.settings_system),
+                {R.drawable.ic_tile_network, isTamil ? "பிணையம்" : "Network", (Runnable) callbacks::onNetwork},
+                {R.drawable.ic_tile_device, activity.getString(R.string.settings_system),
                         (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_SETTINGS)},
-                {R.drawable.ic_notif_nav, isTamil ? "அறிவிப்புகள்" : "Notifications",
-                        (Runnable) callbacks::onNotifications},
+                {R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
+                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)},
+                {R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
+                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)},
                 {R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)},
                 {R.drawable.ic_tile_remote_control, activity.getString(R.string.remap_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_REMAP)},
-                {R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)},
                 {R.drawable.ic_tile_globe, activity.getString(R.string.language_label),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_LANGUAGE)},
-                {R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
-                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)},
                 {R.drawable.ic_tile_update, activity.getString(R.string.about_update_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)},
                 {R.drawable.ic_tile_about, activity.getString(R.string.about_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)},
-                {R.drawable.ic_tile_device, activity.getString(R.string.settings_device),
-                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_DEVICE_INFO_SETTINGS)}
+                {R.drawable.ic_notif_nav, isTamil ? "அறிவிப்புகள்" : "Notifications", (Runnable) callbacks::onNotifications}
         };
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
