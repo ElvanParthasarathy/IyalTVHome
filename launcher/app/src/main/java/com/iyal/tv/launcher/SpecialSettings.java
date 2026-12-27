@@ -22,26 +22,21 @@ final class SpecialSettings {
 
     static final class Entry {
         final int iconRes;
-        final String titleEn;
-        final String titleTa;
-        final String descEn;
-        final String descTa;
+        final int titleRes;
+        final int descRes;
         final String action;
         final boolean needsPackageUri;
 
-        Entry(int iconRes, String titleEn, String titleTa, String descEn, String descTa,
-              String action, boolean needsPackageUri) {
+        Entry(int iconRes, int titleRes, int descRes, String action, boolean needsPackageUri) {
             this.iconRes = iconRes;
-            this.titleEn = titleEn;
-            this.titleTa = titleTa;
-            this.descEn = descEn;
-            this.descTa = descTa;
+            this.titleRes = titleRes;
+            this.descRes = descRes;
             this.action = action;
             this.needsPackageUri = needsPackageUri;
         }
 
-        String title(boolean isTamil) { return isTamil ? titleTa : titleEn; }
-        String desc(boolean isTamil) { return isTamil ? descTa : descEn; }
+        String title(Context ctx) { return ctx.getString(titleRes); }
+        String desc(Context ctx) { return ctx.getString(descRes); }
     }
 
     static final class AppTarget {
@@ -57,53 +52,35 @@ final class SpecialSettings {
     // Only settings actually hidden from stock Android TV / Tata Sky Settings menus.
     private static final Entry[] SPECIAL_ENTRIES = {
             new Entry(R.drawable.ic_menu_privacy,
-                    "Display over other apps", "மற்ற செயலிகள் மேல் காண்பி",
-                    "Allow or block apps from drawing overlays on top of other apps.",
-                    "பிற செயலிகளின் மேல் தோன்றும் அனுமதியை நிர்வகிக்கவும்.",
+                    R.string.special_overlay, R.string.special_overlay_desc,
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION, false),
             new Entry(R.drawable.ic_menu_info,
-                    "Install unknown apps", "அறியப்படாத செயலிகள்",
-                    "Choose which apps are allowed to install APK files.",
-                    "APK கோப்புகளை நிறுவ அனுமதிக்கப்படும் செயலிகளைத் தேர்ந்தெடுக்கவும்.",
+                    R.string.special_unknown_apps, R.string.special_unknown_apps_desc,
                     "android.settings.MANAGE_UNKNOWN_APP_SOURCES", false),
             new Entry(R.drawable.ic_tile_apps,
-                    "Usage access", "பயன்பாட்டு அணுகல்",
-                    "Control which apps can view app usage statistics.",
-                    "செயலி பயன்பாட்டுத் தரவைப் பார்க்கும் அனுமதியை நிர்வகிக்கவும்.",
+                    R.string.special_usage, R.string.special_usage_desc,
                     Settings.ACTION_USAGE_ACCESS_SETTINGS, false),
             new Entry(R.drawable.ic_menu_privacy,
-                    "Notification access", "அறிவிப்பு அணுகல்",
-                    "Manage apps permitted to read notifications.",
-                    "அறிவிப்புகளைப் படிக்கும் செயலிகளின் அனுமதியை நிர்வகிக்கவும்.",
+                    R.string.special_notif, R.string.special_notif_desc,
                     "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS", false),
             new Entry(R.drawable.ic_tile_device,
-                    "Picture-in-picture", "படத்தில் படம்",
-                    "Control which apps can play video in a floating window.",
-                    "மிதக்கும் சாளரத்தில் வீடியோ இயக்கும் செயலிகளைக் கட்டுப்படுத்தவும்.",
+                    R.string.special_pip, R.string.special_pip_desc,
                     "android.settings.PICTURE_IN_PICTURE_SETTINGS", false),
             new Entry(R.drawable.ic_menu_info,
-                    "All files access", "அனைத்து கோப்பு அணுகல்",
-                    "Grant or revoke full storage access for apps that request it.",
-                    "அனைத்து கோப்புகளையும் அணுகும் அனுமதியைச் செயலிவாரியாக அமைக்கவும்.",
+                    R.string.special_all_files, R.string.special_all_files_desc,
                     ACTION_ALL_FILES, true),
             new Entry(R.drawable.ic_menu_tv,
-                    "Default Home app", "இயல்புநிலை முகப்பு",
-                    "Choose which launcher opens when pressing Home.",
-                    "முகப்பு பொத்தானை அழுத்தும்போது திறக்கும் செயலியைத் தேர்ந்தெடுக்கவும்.",
+                    R.string.special_home, R.string.special_home_desc,
                     Settings.ACTION_HOME_SETTINGS, false),
             new Entry(R.drawable.ic_menu_language,
-                    "Captions", "துணைத் தலைப்புகள்",
-                    "Adjust system caption style, size, and language.",
-                    "துணைத் தலைப்பு எழுத்து நடை மற்றும் மொழியை அமைக்கவும்.",
+                    R.string.special_captions, R.string.special_captions_desc,
                     Settings.ACTION_CAPTIONING_SETTINGS, false)
     };
 
     // Hidden vendor settings shown only on Tata Play / Technicolor firmware where exported.
     private static final Entry[] VENDOR_ENTRIES = {
             new Entry(R.drawable.ic_tile_audio,
-                    "Default volume", "இயல்புநிலை ஒலியளவு",
-                    "Set the startup volume level for this set-top box.",
-                    "இந்த சாதனத்தின் தொடக்க ஒலியளவை அமைக்கவும்.",
+                    R.string.special_default_volume, R.string.special_default_volume_desc,
                     "technicolor.intent.action.DEFAULT_VOLUME", false)
     };
 

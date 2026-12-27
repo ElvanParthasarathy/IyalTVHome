@@ -30,4 +30,5 @@
     <locale android:name="uz" />
     <locale android:name="uk" />
     <locale android:name="ta" />
+    <locale android:name="ta-Latn" />
 </locale-config>

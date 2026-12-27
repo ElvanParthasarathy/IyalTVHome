@@ -52,25 +52,38 @@ final class HomeHeroView {
 
         LinearLayout clockBox = new LinearLayout(activity);
         clockBox.setOrientation(LinearLayout.HORIZONTAL);
-        clockBox.setGravity(Gravity.CENTER_VERTICAL);
+        clockBox.setGravity(Gravity.BOTTOM);
+        clockBox.setBaselineAligned(true);
         clock = new TextClock(activity);
-        clock.setFormat12Hour("h:mm a");
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextColor(0xE6FFFFFF);
-        clock.setTextSize(19f);
+        clock.setTextColor(0xEBFFFFFF);
+        clock.setTextSize(21f);
         clock.setTypeface(theme.fontMedium);
-        date = new TextClock(activity);
-        date.setFormat12Hour("  ·  EEE, d MMM");
-        date.setFormat24Hour("  ·  EEE, d MMM");
-        date.setTextColor(0xB3FFFFFF);
-        date.setTextSize(15f);
+        clock.setIncludeFontPadding(false);
+        TextView sep = new TextView(activity);
+        sep.setText("  ·  ");
+        sep.setTextColor(0x66FFFFFF);
+        sep.setTextSize(15f);
+        sep.setTypeface(theme.fontRegular);
+        sep.setIncludeFontPadding(false);
+        date = new TextClock(activity) {
+            @Override
+            public void setText(CharSequence text, BufferType type) {
+                super.setText(DateClock.formatTaLatnDate(
+                        getContext(), java.util.Locale.getDefault(), text), type);
+            }
+        };
+        date.setTextColor(0xA6FFFFFF);
+        date.setTextSize(14.5f);
         date.setTypeface(theme.fontRegular);
+        date.setIncludeFontPadding(false);
+        applyClockFormats();
         clockBox.addView(clock);
+        clockBox.addView(sep);
         clockBox.addView(date);
         FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
-        cLp.topMargin = theme.dp(34);
+        cLp.topMargin = theme.dp(32);
         cLp.setMarginEnd(sidePad);
         root.addView(clockBox, cLp);
 
@@ -146,16 +159,20 @@ final class HomeHeroView {
         render(text, color, dir, animate, 12f, 16f, 220);
     }
 
-    void syncLocale() {
-        // Re-applying after clearing forces TextClock (API 28) to rebuild its formatter with the new default Locale.
+    private void applyClockFormats() {
+        // Omit AM/PM (முற்பகல் / பிற்பகல்) for a calm, uncluttered TV clock; keep digits and date baseline-aligned.
         clock.setFormat12Hour(null);
         clock.setFormat24Hour(null);
-        clock.setFormat12Hour("h:mm a");
+        clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         date.setFormat12Hour(null);
         date.setFormat24Hour(null);
-        date.setFormat12Hour("  ·  EEE, d MMM");
-        date.setFormat24Hour("  ·  EEE, d MMM");
+        date.setFormat12Hour("EEE, d MMM");
+        date.setFormat24Hour("EEE, d MMM");
+    }
+
+    void syncLocale() {
+        applyClockFormats();
     }
 
     void rebuildDots(int count, int active) {

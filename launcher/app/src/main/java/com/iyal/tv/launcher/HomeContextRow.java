@@ -77,34 +77,34 @@ final class HomeContextRow {
         if (pinned >= 0 && pinned < apps.appCount()) {
             String pkg = apps.packageAt(pinned);
             long last = history().getLong(pkg, 0);
-            shelf.heading = last == 0 ? (ta ? "செயலி விருப்பங்கள்" : "App options")
+            shelf.heading = last == 0 ? activity.getString(R.string.home_app_options)
                     : activity.getString(R.string.last_opened, LastOpened.describe(activity, last));
             shelf.order.add(pinned);
             shelf.action(R.drawable.ic_menu_info, activity.getString(R.string.library_app_info),
                     () -> actions.onAppInfo(pkg));
         } else if (tab == dock.wifiBtn()) {
             HomeShell.NetworkState state = actions.networkState();
-            shelf.heading = state != null && !TextUtils.isEmpty(state.label) ? state.label : "Wi-Fi";
-            shelf.action(R.drawable.ic_tile_network, ta ? "பிணைய அமைப்புகள்" : "Network settings", actions::onNetwork);
+            shelf.heading = state != null && !TextUtils.isEmpty(state.label) ? state.label : activity.getString(R.string.wifi);
+            shelf.action(R.drawable.ic_tile_network, activity.getString(R.string.nav_network_settings), actions::onNetwork);
         } else if (tab == dock.inputsBtn()) {
-            shelf.heading = ta ? "உள்ளீடுகள்" : "Inputs";
+            shelf.heading = activity.getString(R.string.inputs);
             for (HomeInputsPane.InputEntry entry : actions.listInputs()) {
                 shelf.action(entry.iconRes, entry.label,
-                        HomeInputsPane.buildHint(entry, ta), entry.artwork, entry.action);
+                        HomeInputsPane.buildHint(activity, entry), entry.artwork, entry.action);
             }
             if (shelf.actions.isEmpty()) {
-                shelf.action(R.drawable.ic_inputs_nav, ta ? "உள்ளீடுகள்" : "Inputs", null, null, actions::onInputs);
+                shelf.action(R.drawable.ic_inputs_nav, activity.getString(R.string.inputs), null, null, actions::onInputs);
             }
         } else if (tab == dock.btBtn()) {
-            shelf.heading = ta ? "ஒலி மற்றும் இணைப்புகள்" : "Sound and connections";
+            shelf.heading = activity.getString(R.string.nav_sound_connections);
             shelf.action(R.drawable.ic_tile_audio, activity.getString(R.string.audio_output), actions::onAudioOutput);
-            shelf.action(R.drawable.ic_menu_bluetooth, ta ? "புளூடூத்" : "Bluetooth",
+            shelf.action(R.drawable.ic_menu_bluetooth, activity.getString(R.string.nav_bluetooth),
                     () -> actions.onSystemAction(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
         } else {
-            shelf.heading = ta ? "சமீபத்தில் திறந்தவை" : "Recently opened";
+            shelf.heading = activity.getString(R.string.nav_recent);
             shelf.action(R.drawable.ic_recent_nav,
-                    ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet",
-                    ta ? "திறக்கும் செயலிகள் இங்கே காட்டப்படும்" : "Apps you open will appear here",
+                    activity.getString(R.string.home_recent_empty),
+                    activity.getString(R.string.home_recent_empty_sub),
                     null, () -> {});
         }
         return shelf;

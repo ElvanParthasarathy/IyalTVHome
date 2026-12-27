@@ -1084,10 +1084,7 @@ public class MainActivity extends Activity {
             open(play);
             return;
         }
-        boolean tamil = getResources().getConfiguration().getLocales().get(0).getLanguage().equals("ta");
-        Toast.makeText(this,
-                tamil ? "இந்த சாதனத்தில் Google Play Store இல்லை" : "Google Play Store is not installed on this device",
-                Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.home_play_store_missing), Toast.LENGTH_SHORT).show();
     }
 
     private Drawable loadInputIcon(TvInputInfo info) {
@@ -1586,7 +1583,7 @@ public class MainActivity extends Activity {
             case HomeShell.SUB_UPDATE:   title = getString(R.string.about_update_title); break;
             case HomeShell.SUB_ABOUT:    title = getString(R.string.about_title); break;
             case HomeShell.SUB_SPECIAL:
-                title = isTamilLocale() ? "சிறப்பு அணுகல்" : "Special access";
+                title = getString(R.string.settings_special_access);
                 break;
             default:
                 showSettingsPanel(0);
@@ -1639,14 +1636,12 @@ public class MainActivity extends Activity {
             case HomeShell.SUB_ABOUT:    fillAboutRows(panel, popup); break;
             case HomeShell.SUB_SPECIAL:
                 ((LauncherSettingsPanel) panel).setFallbackPage(R.drawable.ic_tile_system,
-                        isTamilLocale()
-                                ? "மறைக்கப்பட்ட சிறப்பு அணுகல் மற்றும் இந்த சாதனத்திற்குரிய அமைப்புகள்."
-                                : "Special app permissions and hidden settings available on this device.");
+                        getString(R.string.settings_special_hint));
                 if (pendingSpecialSub == 1) {
                     ((LauncherSettingsPanel) panel).setPage(specialVendorTitle());
                     fillVendorSettingsRows(panel, popup);
                 } else if (pendingSpecialSub == 2) {
-                    ((LauncherSettingsPanel) panel).setPage(isTamilLocale() ? "அனைத்து கோப்பு அணுகல்" : "All files access");
+                    ((LauncherSettingsPanel) panel).setPage(getString(R.string.special_all_files));
                     fillAllFilesAppsRows(panel, popup);
                 } else {
                     fillSpecialAccessRows(panel, popup);
@@ -2391,12 +2386,18 @@ public class MainActivity extends Activity {
     }
 
     private static final int REQ_WIFI_NAME = 9102;
+    private static final String PREF_WIFI_LOC_ASKED = "wifi_loc_asked";
 
     private boolean pendingNetworkOpen;
 
     private boolean requestWifiNamePermission() {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
+            android.content.SharedPreferences sp = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+            if (sp.getBoolean(PREF_WIFI_LOC_ASKED, false)) {
+                return true;
+            }
+            sp.edit().putBoolean(PREF_WIFI_LOC_ASKED, true).apply();
             pendingNetworkOpen = true;
             requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
                     android.Manifest.permission.ACCESS_FINE_LOCATION}, REQ_WIFI_NAME);
@@ -2683,35 +2684,36 @@ public class MainActivity extends Activity {
     }
 
     private String specialVendorTitle() {
-        return isTamilLocale() ? "Tata Play / சாதன அமைப்புகள்" : "Tata Play / Device settings";
+        return getString(R.string.settings_vendor_title);
     }
 
     private void fillSpecialAccessRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
         final int h = Math.round(64 * density);
-        final boolean ta = isTamilLocale();
-        final String mainTitle = ta ? "சிறப்பு அணுகல்" : "Special access";
+        final String mainTitle = getString(R.string.settings_special_access);
         ((SidePopup) popup).backHandler = null;
 
         List<SpecialSettings.Entry> entries = new java.util.ArrayList<>(SpecialSettings.availableSpecial(this));
         entries.addAll(SpecialSettings.availableVendor(this));
         for (SpecialSettings.Entry entry : entries) {
             final int rowIdx = rows.getChildCount();
+            final String eTitle = entry.title(this);
+            final String eDesc = entry.desc(this);
             if (entry.needsPackageUri) {
-                View row = addMenuRow(rows, popup, entry.iconRes, entry.title(ta), () -> {
+                View row = addMenuRow(rows, popup, entry.iconRes, eTitle, () -> {
                     specialMainReturnIndex = rowIdx;
                     hostedSpecialSub = 2;
-                    ((LauncherSettingsPanel) panel).setFallbackPage(entry.iconRes, entry.desc(ta));
-                    swapPanelContent(panel, entry.title(ta), true, () -> fillAllFilesAppsRows(panel, popup));
+                    ((LauncherSettingsPanel) panel).setFallbackPage(entry.iconRes, eDesc);
+                    swapPanelContent(panel, eTitle, true, () -> fillAllFilesAppsRows(panel, popup));
                 }, false);
                 row.getLayoutParams().height = h;
-                row.setContentDescription(entry.desc(ta));
+                row.setContentDescription(eDesc);
             } else {
-                View row = addMenuRow(rows, popup, entry.iconRes, entry.title(ta), () -> {
+                View row = addMenuRow(rows, popup, entry.iconRes, eTitle, () -> {
                     openSlidingFromPanel(popup, SpecialSettings.intentFor(entry));
                 }, false);
                 row.getLayoutParams().height = h;
-                row.setContentDescription(entry.desc(ta));
+                row.setContentDescription(eDesc);
             }
         }
         if (rows.getChildCount() == 0) {
@@ -2725,41 +2727,35 @@ public class MainActivity extends Activity {
     private void fillVendorSettingsRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
         final int h = Math.round(64 * density);
-        final boolean ta = isTamilLocale();
-        final String mainTitle = ta ? "சிறப்பு அணுகல்" : "Special access";
+        final String mainTitle = getString(R.string.settings_special_access);
         ((SidePopup) popup).backHandler = () -> {
             pageReturnIndex = specialMainReturnIndex;
             ((LauncherSettingsPanel) panel).setFallbackPage(R.drawable.ic_tile_system,
-                    ta ? "மறைக்கப்பட்ட சிறப்பு அணுகல் மற்றும் இந்த சாதனத்திற்குரிய அமைப்புகள்."
-                            : "Special app permissions and hidden settings available on this device.");
+                    getString(R.string.settings_special_hint));
             swapPanelContent(panel, mainTitle, false, () -> fillSpecialAccessRows(panel, popup));
         };
         for (SpecialSettings.Entry entry : SpecialSettings.availableVendor(this)) {
-            final int rowIdx = rows.getChildCount();
-            View row = addMenuRow(rows, popup, entry.iconRes, entry.title(ta), () -> {
+            View row = addMenuRow(rows, popup, entry.iconRes, entry.title(this), () -> {
                 openSlidingFromPanel(popup, SpecialSettings.intentFor(entry));
             }, false);
             row.getLayoutParams().height = h;
-            row.setContentDescription(entry.desc(ta));
+            row.setContentDescription(entry.desc(this));
         }
     }
 
     private void fillAllFilesAppsRows(View panel, PopupWindow popup) {
         LinearLayout rows = panel.findViewById(R.id.rows);
         final int h = Math.round(64 * density);
-        final boolean ta = isTamilLocale();
-        final String mainTitle = ta ? "சிறப்பு அணுகல்" : "Special access";
+        final String mainTitle = getString(R.string.settings_special_access);
         ((SidePopup) popup).backHandler = () -> {
             hostedSpecialSub = 0;
             pageReturnIndex = specialMainReturnIndex;
             ((LauncherSettingsPanel) panel).setFallbackPage(R.drawable.ic_tile_system,
-                    ta ? "மறைக்கப்பட்ட சிறப்பு அணுகல் மற்றும் இந்த சாதனத்திற்குரிய அமைப்புகள்."
-                            : "Special app permissions and hidden settings available on this device.");
+                    getString(R.string.settings_special_hint));
             swapPanelContent(panel, mainTitle, false, () -> fillSpecialAccessRows(panel, popup));
         };
         List<SpecialSettings.AppTarget> apps = SpecialSettings.allFilesApps(this);
         for (SpecialSettings.AppTarget target : apps) {
-            final int rowIdx = rows.getChildCount();
             View row = addMenuRow(rows, popup, R.drawable.ic_tile_apps, target.label, () -> {
                 openSlidingFromPanel(popup, SpecialSettings.allFilesIntent(target.packageName));
             }, false);
@@ -2768,7 +2764,7 @@ public class MainActivity extends Activity {
         }
         if (apps.isEmpty()) {
             View empty = addMenuRow(rows, popup, R.drawable.ic_menu_info,
-                    ta ? "இந்த அனுமதியைக் கோரும் செயலிகள் இல்லை" : "No apps request all files access",
+                    getString(R.string.special_all_files_empty),
                     () -> ((SidePopup) popup).backHandler.run(), false);
             empty.getLayoutParams().height = h;
         }
@@ -2984,16 +2980,12 @@ public class MainActivity extends Activity {
         };
         ((SidePopup) popup).backHandler = back;
         String current = LocaleHelper.getLanguage(this);
-        String[] codes = {"system", "ta", "en"};
+        String[] codes = {"system", "ta", "ta-Latn", "en"};
         String[] labels = {getString(R.string.language_system_default), getString(R.string.language_tamil),
-                getString(R.string.language_english)};
-        boolean ta = "ta".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
-        String[] subs = {
-                ta ? "டிவி மொழியைப் பின்பற்று" : "Follow TV language",
-                ta ? "தமிழ் · இந்தியா" : "Tamil · India",
-                ta ? "ஆங்கிலம்" : "English"
-        };
-        String activeSummary = (ta ? "பட்டியல் & உரை\n" : "Menus & Text\n") + currentLanguageDisplay(current, labels);
+                getString(R.string.language_thamizh), getString(R.string.language_english)};
+        String[] subs = {getString(R.string.language_sub_system), getString(R.string.language_sub_tamil),
+                getString(R.string.language_sub_thamizh), getString(R.string.language_sub_english)};
+        String activeSummary = getString(R.string.language_summary_head) + "\n" + currentLanguageDisplay(current, labels);
         for (int i = 0; i < codes.length; i++) {
             final String code = codes[i];
             View row = addMenuRow(rows, popup, 0, labels[i], () -> {
@@ -3013,7 +3005,8 @@ public class MainActivity extends Activity {
 
     private static String currentLanguageDisplay(String code, String[] labels) {
         if ("ta".equals(code)) return labels[1];
-        if ("en".equals(code)) return labels[2];
+        if ("ta-Latn".equals(code)) return labels[2];
+        if ("en".equals(code)) return labels[3];
         return labels[0];
     }
 
@@ -3044,16 +3037,12 @@ public class MainActivity extends Activity {
         ((LauncherSettingsPanel) panel).refreshLocale(title, getString(R.string.language_hint));
         LinearLayout rows = panel.findViewById(R.id.rows);
         String current = LocaleHelper.getLanguage(this);
-        String[] codes = {"system", "ta", "en"};
+        String[] codes = {"system", "ta", "ta-Latn", "en"};
         String[] labels = {getString(R.string.language_system_default), getString(R.string.language_tamil),
-                getString(R.string.language_english)};
-        boolean ta = "ta".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
-        String[] subs = {
-                ta ? "டிவி மொழியைப் பின்பற்று" : "Follow TV language",
-                ta ? "தமிழ் · இந்தியா" : "Tamil · India",
-                ta ? "ஆங்கிலம்" : "English"
-        };
-        String activeSummary = (ta ? "பட்டியல் & உரை\n" : "Menus & Text\n") + currentLanguageDisplay(current, labels);
+                getString(R.string.language_thamizh), getString(R.string.language_english)};
+        String[] subs = {getString(R.string.language_sub_system), getString(R.string.language_sub_tamil),
+                getString(R.string.language_sub_thamizh), getString(R.string.language_sub_english)};
+        String activeSummary = getString(R.string.language_summary_head) + "\n" + currentLanguageDisplay(current, labels);
         for (int i = 0; i < codes.length && i < rows.getChildCount(); i++) {
             View row = rows.getChildAt(i);
             fitTv(row.findViewById(R.id.title), labels[i]);

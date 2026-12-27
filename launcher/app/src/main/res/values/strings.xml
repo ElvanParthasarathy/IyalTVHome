@@ -161,6 +161,7 @@
     <string name="tile_uninstall">Uninstall</string>
     <string name="language_english" translatable="false">English</string>
     <string name="language_tamil" translatable="false">தமிழ்</string>
+    <string name="language_thamizh" translatable="false">Thamizh</string>
     <string name="settings_system">System settings</string>
     <string name="settings_device">My device</string>
     <string name="settings_tv">TV settings</string>
@@ -288,4 +289,83 @@
     <string name="audio_hint">Choose where to play TV audio.</string>
     <string name="profile_icon">Profile icon</string>
     <string name="profile_setup_hint">Choose a name and an avatar for your TV.</string>
+
+    <!-- Nav & Home shell -->
+    <string name="nav_home">Home</string>
+    <string name="nav_more_apps">More Apps</string>
+    <string name="nav_recent">Recently opened</string>
+    <string name="nav_network">Network</string>
+    <string name="nav_network_settings">Network settings</string>
+    <string name="nav_bluetooth">Bluetooth</string>
+    <string name="nav_sound_connections">Sound and connections</string>
+    <string name="home_apps_channels">Your apps &amp; channels</string>
+    <string name="home_apps_games">Your apps &amp; games</string>
+    <string name="home_my_apps">My Apps</string>
+    <string name="home_my_apps_sub">View all of your apps</string>
+    <string name="home_get_more_apps">Get More Apps</string>
+    <string name="home_get_more_apps_sub">Browse apps on Google Play Store</string>
+    <string name="home_app_options">App options</string>
+    <string name="home_recent_empty">No apps opened yet</string>
+    <string name="home_recent_empty_sub">Apps you open will appear here</string>
+    <string name="home_hint_menu">Press Menu to move or manage</string>
+    <string name="home_hint_menu_grid">Press Menu to move, uninstall and more</string>
+    <string name="home_hint_moving">Use arrows to move · OK to save · Back to cancel</string>
+    <string name="home_play_store_missing">Google Play Store is not installed on this device</string>
+
+    <!-- Options drawer -->
+    <string name="options_header">OPTIONS</string>
+    <string name="option_move_front">Move to front</string>
+    <string name="option_more_info">More Info</string>
+
+    <!-- Inputs -->
+    <string name="inputs_switch_hint">Press OK to switch</string>
+
+    <!-- Settings & Language -->
+    <string name="settings_applications">Applications</string>
+    <string name="settings_special_access">Special access</string>
+    <string name="settings_special_hint">Hidden permissions and device-only settings.</string>
+    <string name="settings_vendor_title">Tata Play / Device settings</string>
+    <string name="language_sub_system">Follow TV language</string>
+    <string name="language_sub_tamil">Tamil · India</string>
+    <string name="language_sub_thamizh">Tamil (Latin)</string>
+    <string name="language_sub_english">English</string>
+    <string name="language_summary_head">Menus &amp; Text</string>
+
+    <!-- Special access -->
+    <string name="special_overlay">Display over other apps</string>
+    <string name="special_overlay_desc">Allow or block apps from drawing over other apps.</string>
+    <string name="special_unknown_apps">Install unknown apps</string>
+    <string name="special_unknown_apps_desc">Choose which apps can install APK files.</string>
+    <string name="special_usage">Usage access</string>
+    <string name="special_usage_desc">Control apps that can view usage stats.</string>
+    <string name="special_notif">Notification access</string>
+    <string name="special_notif_desc">Manage apps permitted to read notifications.</string>
+    <string name="special_pip">Picture-in-picture</string>
+    <string name="special_pip_desc">Control apps that play video in a floating window.</string>
+    <string name="special_all_files">All files access</string>
+    <string name="special_all_files_desc">Grant full storage access for apps that request it.</string>
+    <string name="special_all_files_empty">No apps request all files access</string>
+    <string name="special_home">Default Home app</string>
+    <string name="special_home_desc">Choose which app opens when pressing Home.</string>
+    <string name="special_captions">Captions</string>
+    <string name="special_captions_desc">Adjust caption style, size, and language.</string>
+    <string name="special_default_volume">Default volume</string>
+    <string name="special_default_volume_desc">Set the startup volume for this box.</string>
+
+    <!-- Profiles & Tamil weekday overrides -->
+    <string name="profile_default_name">Home</string>
+    <string name="weekday_sat_ta" translatable="false">Saturday</string>
+    <string name="weekday_wed_ta" translatable="false">Wednesday</string>
+    <string name="wd_sun">Sun</string>
+    <string name="wd_mon">Mon</string>
+    <string name="wd_tue">Tue</string>
+    <string name="wd_wed">Wed</string>
+    <string name="wd_thu">Thu</string>
+    <string name="wd_fri">Fri</string>
+    <string name="wd_sat">Sat</string>
+    <string name="lo_min_ago">%1$d min ago</string>
+    <string name="lo_mins_ago">%1$d mins ago</string>
+    <string name="lo_today">Today</string>
+    <string name="lo_yesterday">Yesterday</string>
+    <string name="lo_days_ago">%1$d days ago</string>
 </resources>

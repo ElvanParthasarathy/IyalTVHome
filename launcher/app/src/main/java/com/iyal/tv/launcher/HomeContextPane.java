@@ -463,7 +463,7 @@ final class HomeContextPane {
                 : (action.artwork != null ? action.artwork : activity.getDrawable(action.icon).mutate());
         if (action != null && action.artwork == null && art != null) art.setTint(HomeTheme.GRAY_50);
         miniHint.setText(action == null
-                ? (isTamil ? "நகர்த்த அல்லது நிர்வகிக்க Menu அழுத்தவும்" : "Press Menu to move or manage this app")
+                ? activity.getString(R.string.home_hint_menu)
                 : (action.hint != null ? action.hint : ""));
 
         miniTitle.animate().cancel();

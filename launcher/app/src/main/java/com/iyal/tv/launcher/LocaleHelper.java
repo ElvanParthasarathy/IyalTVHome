@@ -44,7 +44,8 @@ public final class LocaleHelper {
 
     public static Locale getLocaleForTag(String tag) {
         if ("ta".equals(tag)) return new Locale("ta", "IN");
+        if ("ta-Latn".equals(tag)) return Locale.forLanguageTag("ta-Latn");
         if ("en".equals(tag)) return Locale.ENGLISH;
-        return new Locale(tag);
+        return Locale.forLanguageTag(tag);
     }
 }

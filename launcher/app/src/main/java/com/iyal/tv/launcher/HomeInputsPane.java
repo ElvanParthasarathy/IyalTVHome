@@ -207,7 +207,7 @@ final class HomeInputsPane {
         root.addView(contentCol, ccLp);
 
         rowHeader = new TextView(activity);
-        rowHeader.setText(isTamil ? "உள்ளீடுகள்" : "Inputs");
+        rowHeader.setText(activity.getString(R.string.inputs));
         rowHeader.setTextColor(HomeTheme.GRAY_50);
         rowHeader.setTextSize(14f);
         rowHeader.setTypeface(theme.fontMedium);
@@ -240,7 +240,7 @@ final class HomeInputsPane {
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
-        rowHeader.setText(isTamil ? "உள்ளீடுகள்" : "Inputs");
+        rowHeader.setText(activity.getString(R.string.inputs));
     }
 
     void setActive(boolean active) {
@@ -279,7 +279,7 @@ final class HomeInputsPane {
 
     void rebuild(View inputsDockBtn, boolean isTamil) {
         this.isTamil = isTamil;
-        rowHeader.setText(isTamil ? "உள்ளீடுகள்" : "Inputs");
+        rowHeader.setText(activity.getString(R.string.inputs));
         rows.removeAllViews();
         tiles.clear();
         firstTile = null;
@@ -403,11 +403,11 @@ final class HomeInputsPane {
     }
 
     private String buildHint(InputEntry entry) {
-        return buildHint(entry, isTamil);
+        return buildHint(activity, entry);
     }
 
-    static String buildHint(InputEntry entry, boolean isTamil) {
-        String switchHint = isTamil ? "மாற்ற OK அழுத்தவும்" : "Press OK to switch";
+    static String buildHint(android.content.Context ctx, InputEntry entry) {
+        String switchHint = ctx.getString(R.string.inputs_switch_hint);
         if (entry.categoryLabel != null && !entry.categoryLabel.isEmpty()) {
             if (entry.subtitle != null && !entry.subtitle.isEmpty()) {
                 return entry.categoryLabel + " \u00B7 " + entry.subtitle + " \u00B7 " + switchHint;

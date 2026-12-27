@@ -106,12 +106,12 @@ final class HomeSettingsPane {
         firstTile = null;
 
         java.util.List<Object[]> list = new java.util.ArrayList<>();
-        list.add(new Object[]{R.drawable.ic_tile_network, isTamil ? "பிணையம்" : "Network", (Runnable) callbacks::onNetwork});
+        list.add(new Object[]{R.drawable.ic_tile_network, activity.getString(R.string.nav_network), (Runnable) callbacks::onNetwork});
         list.add(new Object[]{R.drawable.ic_tile_device, activity.getString(R.string.settings_system),
                 (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_SETTINGS)});
         list.add(new Object[]{R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
                 (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)});
-        list.add(new Object[]{R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
+        list.add(new Object[]{R.drawable.ic_apps_nav, activity.getString(R.string.settings_applications),
                 (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)});
         list.add(new Object[]{R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
                 (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)});
@@ -125,7 +125,7 @@ final class HomeSettingsPane {
                 (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)});
         if (SpecialSettings.hasAny(activity)) {
             list.add(new Object[]{R.drawable.ic_tile_system,
-                    isTamil ? "சிறப்பு அணுகல்" : "Special access",
+                    activity.getString(R.string.settings_special_access),
                     (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_SPECIAL)});
         }
         Object[][] items = list.toArray(new Object[0][]);

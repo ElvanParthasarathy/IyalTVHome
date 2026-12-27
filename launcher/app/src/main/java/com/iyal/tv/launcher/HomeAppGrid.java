@@ -95,7 +95,7 @@ final class HomeAppGrid {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         rowHeader = new TextView(activity);
-        rowHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
+        rowHeader.setText(activity.getString(R.string.home_apps_channels));
         rowHeader.setTextColor(HomeTheme.GRAY_50);
         rowHeader.setTextSize(14f);
         rowHeader.setTypeface(theme.fontMedium);
@@ -139,7 +139,7 @@ final class HomeAppGrid {
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
-        rowHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
+        rowHeader.setText(activity.getString(R.string.home_apps_channels));
         rebuildActionCards(isTamil);
         if (myAppsCard != null && firstCard != null) {
             myAppsCard.setNextFocusUpId(firstCard.getId());
@@ -260,11 +260,11 @@ final class HomeAppGrid {
         int cardW = (fullW - gap * (HomeTheme.GRID_COLS - 1)) / HomeTheme.GRID_COLS;
         int cardH = theme.dp(116);
 
-        myAppsCard = makeActionCard(isTamil ? "எனது செயலிகள்" : "My Apps", callbacks::onOpenMyApps);
+        myAppsCard = makeActionCard(activity.getString(R.string.home_my_apps), callbacks::onOpenMyApps);
         myAppsCard.setId(View.generateViewId());
         actionRow.addView(myAppsCard, new LinearLayout.LayoutParams(cardW, cardH));
 
-        getMoreCard = makeActionCard(isTamil ? "மேலும் செயலிகள் பெறு" : "Get More Apps", callbacks::onGetMoreApps);
+        getMoreCard = makeActionCard(activity.getString(R.string.home_get_more_apps), callbacks::onGetMoreApps);
         getMoreCard.setId(View.generateViewId());
         LinearLayout.LayoutParams gmLp = new LinearLayout.LayoutParams(cardW, cardH);
         gmLp.setMarginStart(gap);

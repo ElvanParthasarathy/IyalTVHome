@@ -118,7 +118,7 @@ final class HomeOptionsDrawer {
 
         // Header: 52dp high, 10dp uppercase, #F0F0F0, alpha=0.4, letterSpacing=0, lineSpacingExtra=2dp
         header = new TextView(activity);
-        header.setText(isTamil ? "விருப்பங்கள்" : "OPTIONS");
+        header.setText(activity.getString(R.string.options_header));
         header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f);
         header.setTextColor(HomeTheme.GRAY_50);
         header.setAlpha(UNFOCUSED_ALPHA);
@@ -148,7 +148,7 @@ final class HomeOptionsDrawer {
     }
 
     void syncLocale(boolean isTamil) {
-        header.setText(isTamil ? "விருப்பங்கள்" : "OPTIONS");
+        header.setText(activity.getString(R.string.options_header));
     }
 
     void open(View source, int idx, String pkg, boolean showMoveToFront, boolean showUninstall, boolean isTamil) {
@@ -159,27 +159,27 @@ final class HomeOptionsDrawer {
         list.removeAllViews();
         firstItem = null;
 
-        addOption(isTamil ? "நகர்த்து" : "Move", R.drawable.ic_option_move, () -> {
+        addOption(activity.getString(R.string.tile_move), R.drawable.ic_option_move, () -> {
             close();
             callbacks.onMove(idx);
         });
         if (showMoveToFront && idx > 0) {
-            addOption(isTamil ? "முதலில் வை" : "Move to front", R.drawable.ic_option_front, () -> {
+            addOption(activity.getString(R.string.option_move_front), R.drawable.ic_option_front, () -> {
                 close();
                 callbacks.onMoveToFront(idx);
             });
         }
-        addOption(isTamil ? "திற" : "Open", R.drawable.ic_option_open, () -> {
+        addOption(activity.getString(R.string.tile_open), R.drawable.ic_option_open, () -> {
             close();
             callbacks.onOpen(idx);
         });
         if (pkg != null) {
-            addOption(isTamil ? "மேலும் தகவல்" : "More Info", R.drawable.ic_option_info, () -> {
+            addOption(activity.getString(R.string.option_more_info), R.drawable.ic_option_info, () -> {
                 close();
                 callbacks.onMoreInfo(pkg);
             });
             if (showUninstall) {
-                addOption(isTamil ? "நீக்கு" : "Uninstall", R.drawable.ic_option_delete, () -> {
+                addOption(activity.getString(R.string.tile_uninstall), R.drawable.ic_option_delete, () -> {
                     close();
                     callbacks.onUninstall(pkg);
                 });

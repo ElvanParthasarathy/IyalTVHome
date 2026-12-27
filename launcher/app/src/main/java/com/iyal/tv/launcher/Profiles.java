@@ -61,8 +61,7 @@ final class Profiles {
     }
 
     private static Profile createAndSaveDefault(Context ctx) {
-        boolean tamil = ctx.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("ta");
-        Profile fallback = new Profile(DEFAULT_ID, tamil ? "இல்லம்" : "Home", 0, 4);
+        Profile fallback = new Profile(DEFAULT_ID, ctx.getString(R.string.profile_default_name), 0, 4);
         List<Profile> one = new ArrayList<>();
         one.add(fallback);
         save(ctx, one);

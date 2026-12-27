@@ -2,8 +2,11 @@ package com.iyal.tv.launcher;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Locale;
 
 /**
@@ -39,15 +42,45 @@ final class LastOpened {
         long now = System.currentTimeMillis();
         // Under a minute Android says "0 minutes ago"; one minute reads better.
         when = Math.min(when, now - DateUtils.MINUTE_IN_MILLIS);
+        Locale loc = Locale.getDefault();
+        if (DateClock.isTaLatn(loc)) {
+            return describeTaLatn(ctx, when, now);
+        }
         if (now - when < DateUtils.HOUR_IN_MILLIS) {
             return DateUtils.getRelativeTimeSpanString(when, now, DateUtils.MINUTE_IN_MILLIS).toString();
         }
         String day = DateUtils.getRelativeTimeSpanString(when, now, DateUtils.DAY_IN_MILLIS).toString();
         // It follows "Last opened" mid-sentence: "yesterday", not "Yesterday". Month names keep their capital.
-        if (Locale.getDefault().getLanguage().equals("en") && (day.startsWith("Yesterday") || day.startsWith("Today"))) {
+        if (loc.getLanguage().equals("en") && (day.startsWith("Yesterday") || day.startsWith("Today"))) {
             day = Character.toLowerCase(day.charAt(0)) + day.substring(1);
         }
         return day + ", " + DateUtils.formatDateTime(ctx, when, DateUtils.FORMAT_SHOW_TIME);
+    }
+
+    /** Formats relative last-opened text in pure Latin Tanglish (ICU has no ta-Latn tables). */
+    private static String describeTaLatn(Context ctx, long when, long now) {
+        long diff = now - when;
+        if (diff < DateUtils.HOUR_IN_MILLIS) {
+            int mins = Math.max(1, (int) (diff / DateUtils.MINUTE_IN_MILLIS));
+            return ctx.getString(mins == 1 ? R.string.lo_min_ago : R.string.lo_mins_ago, mins);
+        }
+        Calendar cNow = Calendar.getInstance();
+        cNow.setTimeInMillis(now);
+        Calendar cWhen = Calendar.getInstance();
+        cWhen.setTimeInMillis(when);
+        int dayDiff = dayOrdinal(cNow) - dayOrdinal(cWhen);
+        String day;
+        if (dayDiff == 0) day = ctx.getString(R.string.lo_today);
+        else if (dayDiff == 1) day = ctx.getString(R.string.lo_yesterday);
+        else if (dayDiff > 1 && dayDiff <= 6) day = ctx.getString(R.string.lo_days_ago, dayDiff);
+        else day = new SimpleDateFormat("d MMM", Locale.ENGLISH).format(cWhen.getTime());
+        String timeFmt = DateFormat.is24HourFormat(ctx) ? "HH:mm" : "h:mm";
+        String time = new SimpleDateFormat(timeFmt, Locale.ENGLISH).format(cWhen.getTime());
+        return day + ", " + time;
+    }
+
+    private static int dayOrdinal(Calendar c) {
+        return c.get(Calendar.YEAR) * 366 + c.get(Calendar.DAY_OF_YEAR);
     }
 
     private static SharedPreferences prefs(Context ctx) {

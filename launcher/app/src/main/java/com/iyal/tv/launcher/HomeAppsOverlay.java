@@ -181,7 +181,7 @@ final class HomeAppsOverlay {
         metaCol.addView(miniTitle);
 
         miniHint = new TextView(activity);
-        miniHint.setText(hintText(isTamil));
+        miniHint.setText(hintText());
         miniHint.setTextColor(0xB3DADADA);
         miniHint.setTextSize(14f);
         miniHint.setTypeface(theme.fontRegular);
@@ -200,14 +200,14 @@ final class HomeAppsOverlay {
         actionsMetaCol.setAlpha(0f);
 
         actionsHeader = new TextView(activity);
-        actionsHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your Apps & Channels");
+        actionsHeader.setText(activity.getString(R.string.home_apps_channels));
         actionsHeader.setTextColor(HomeTheme.GRAY_50);
         actionsHeader.setTextSize(14f);
         actionsHeader.setTypeface(theme.fontMedium);
         actionsMetaCol.addView(actionsHeader);
 
         actionsTitle = new TextView(activity);
-        actionsTitle.setText(isTamil ? "எனது செயலிகள்" : "My Apps");
+        actionsTitle.setText(activity.getString(R.string.home_my_apps));
         actionsTitle.setTextColor(HomeTheme.GRAY_50);
         actionsTitle.setTextSize(26f);
         actionsTitle.setTypeface(theme.fontRegular);
@@ -215,7 +215,7 @@ final class HomeAppsOverlay {
         actionsMetaCol.addView(actionsTitle);
 
         actionsSubtitle = new TextView(activity);
-        actionsSubtitle.setText(isTamil ? "உங்கள் அனைத்து செயலிகளையும் காண்க" : "View all of your apps");
+        actionsSubtitle.setText(activity.getString(R.string.home_my_apps_sub));
         actionsSubtitle.setTextColor(0xB3DADADA);
         actionsSubtitle.setTextSize(13f);
         actionsSubtitle.setTypeface(theme.fontRegular);
@@ -260,7 +260,7 @@ final class HomeAppsOverlay {
         stripPane.addView(contentCol, ccLp);
 
         rowHeader = new TextView(activity);
-        rowHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
+        rowHeader.setText(activity.getString(R.string.home_apps_channels));
         rowHeader.setTextColor(HomeTheme.GRAY_50);
         rowHeader.setTextSize(16f);
         rowHeader.setTypeface(theme.fontBold);
@@ -473,7 +473,7 @@ final class HomeAppsOverlay {
         fullGridTopFade.setTranslationZ(1f * theme.d);
 
         fullGridTitle = new TextView(activity);
-        fullGridTitle.setText(isTamil ? "உங்கள் செயலிகள் & விளையாட்டுகள்" : "Your Apps & Games");
+        fullGridTitle.setText(activity.getString(R.string.home_apps_games));
         fullGridTitle.setTextColor(HomeTheme.GRAY_50);
         fullGridTitle.setTextSize(30f);
         fullGridTitle.setTypeface(theme.fontRegular);
@@ -508,7 +508,7 @@ final class HomeAppsOverlay {
 
         TextView yagHint = new TextView(activity);
         yagHint.setTag("yag_hint");
-        yagHint.setText(yagHintText(isTamil));
+        yagHint.setText(yagHintText());
         yagHint.setTextColor(HomeTheme.GRAY_50);
         yagHint.setTextSize(14f);
         yagHint.setTypeface(theme.fontRegular);
@@ -705,26 +705,24 @@ final class HomeAppsOverlay {
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
-        miniHint.setText(hintText(isTamil));
-        rowHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
-        actionsHeader.setText(isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your Apps & Channels");
+        miniHint.setText(hintText());
+        rowHeader.setText(activity.getString(R.string.home_apps_channels));
+        actionsHeader.setText(activity.getString(R.string.home_apps_channels));
         updateActionsMeta(lastActionWasMyApps, false);
-        fullGridTitle.setText(isTamil ? "உங்கள் செயலிகள் & விளையாட்டுகள்" : "Your Apps & Games");
+        fullGridTitle.setText(activity.getString(R.string.home_apps_games));
         View hint = fullGridPane.findViewWithTag("yag_hint");
-        if (hint instanceof TextView) ((TextView) hint).setText(yagHintText(isTamil));
+        if (hint instanceof TextView) ((TextView) hint).setText(yagHintText());
         rebuildActionCards(isTamil);
     }
 
     void showMoveHint(boolean moving, boolean isTamil) {
         String txt = moving
-                ? (isTamil
-                    ? "திசை பொத்தான்களால் நகர்த்தவும் · OK சேமிக்க · Back ரத்து செய்ய"
-                    : "Use D-pad to move · Press OK to drop · Back to cancel")
-                : hintText(isTamil);
+                ? activity.getString(R.string.home_hint_moving)
+                : hintText();
         miniHint.setText(txt);
         View yag = fullGridPane.findViewWithTag("yag_hint");
         if (yag instanceof TextView) {
-            ((TextView) yag).setText(moving ? txt : yagHintText(isTamil));
+            ((TextView) yag).setText(moving ? txt : yagHintText());
         }
     }
 
@@ -1247,11 +1245,11 @@ final class HomeAppsOverlay {
         int cardH = Math.round(cardW * 9f / 16f);
         actionExpander.configure(cardW, cardH, gap);
 
-        myAppsCard = makeActionCard(isTamil ? "எனது செயலிகள்" : "My Apps", true, 0, this::openFullGrid);
+        myAppsCard = makeActionCard(activity.getString(R.string.home_my_apps), true, 0, this::openFullGrid);
         myAppsCard.setId(View.generateViewId());
         actionRow.addView(myAppsCard, new LinearLayout.LayoutParams(cardW, cardH));
 
-        getMoreCard = makeActionCard(isTamil ? "மேலும் செயலிகள் பெறு" : "Get More Apps", false, 1, callbacks::onGetMoreApps);
+        getMoreCard = makeActionCard(activity.getString(R.string.home_get_more_apps), false, 1, callbacks::onGetMoreApps);
         getMoreCard.setId(View.generateViewId());
         LinearLayout.LayoutParams gmLp = new LinearLayout.LayoutParams(cardW, cardH);
         gmLp.setMarginStart(gap);
@@ -1357,11 +1355,11 @@ final class HomeAppsOverlay {
     private void updateActionsMeta(boolean isMyApps, boolean animate) {
         lastActionWasMyApps = isMyApps;
         String title = isMyApps
-                ? (isTamil ? "எனது செயலிகள்" : "My Apps")
-                : (isTamil ? "மேலும் செயலிகள் பெறு" : "Get More Apps");
+                ? activity.getString(R.string.home_my_apps)
+                : activity.getString(R.string.home_get_more_apps);
         String subtitle = isMyApps
-                ? (isTamil ? "உங்கள் அனைத்து செயலிகளையும் காண்க" : "View all of your apps")
-                : (isTamil ? "Google Play Store-இல் புதிய செயலிகளைக் காண்க" : "Browse more apps on Google Play Store");
+                ? activity.getString(R.string.home_my_apps_sub)
+                : activity.getString(R.string.home_get_more_apps_sub);
         if (animate) {
             actionsTitle.animate().cancel();
             actionsTitle.animate().alpha(0f).setDuration(80).withEndAction(() -> {
@@ -1457,7 +1455,7 @@ final class HomeAppsOverlay {
         lastAppIndex = index;
         String label = adapter.labelAt(index);
         Drawable art = adapter.homeBannerAt(index);
-        miniHint.setText(hintText(isTamil));
+        miniHint.setText(hintText());
 
         miniTitle.animate().cancel();
         artPreview.animate().cancel();
@@ -1575,15 +1573,11 @@ final class HomeAppsOverlay {
         animateSpotlightFade(0f, 120L);
     }
 
-    private static String hintText(boolean isTamil) {
-        return isTamil
-                ? "நகர்த்த அல்லது நிர்வகிக்க Menu அழுத்தவும்"
-                : "Press Menu to move or manage this app";
+    private String hintText() {
+        return activity.getString(R.string.home_hint_menu);
     }
 
-    private static String yagHintText(boolean isTamil) {
-        return isTamil
-                ? "நகர்த்த, நீக்க & மேலும் பலவற்றுக்கு Menu அழுத்தவும்"
-                : "Press Menu to move, remove and more";
+    private String yagHintText() {
+        return activity.getString(R.string.home_hint_menu_grid);
     }
 }

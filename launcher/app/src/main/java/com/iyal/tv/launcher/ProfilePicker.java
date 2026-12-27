@@ -258,14 +258,14 @@ final class ProfilePicker extends FrameLayout {
         avatarFaces.clear();
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setGravity(Gravity.CENTER);
         col.setClipChildren(false);
         col.setClipToPadding(false);
         page = col;
         col.setTag(Boolean.FALSE);
 
         TextView heading = label(getContext().getString(R.string.profile_whos), 32, TEXT, false);
-        LinearLayout.LayoutParams hLp = lp(0, 140, 0, 38);
+        LinearLayout.LayoutParams hLp = lp(0, 0, 0, 38);
         hLp.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(heading, hLp);
 
@@ -305,8 +305,6 @@ final class ProfilePicker extends FrameLayout {
         rowViews.add(add);
         col.addView(row, lp(0, 0, 0, 0));
 
-        col.addView(new View(getContext()), new LinearLayout.LayoutParams(1, 0, 1f));
-
         TextView pill = button(getContext().getString(R.string.manage_accounts));
         pill.setId(View.generateViewId());
         pill.setOnClickListener(v -> {
@@ -315,7 +313,7 @@ final class ProfilePicker extends FrameLayout {
         pill.setPadding((int) (24 * d), 0, (int) (24 * d), 0);
         pill.setMinWidth((int) (228 * d));
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int) (36 * d));
-        pillLp.bottomMargin = (int) (72 * d);
+        pillLp.topMargin = (int) (40 * d);
         pillLp.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(pill, pillLp);
 

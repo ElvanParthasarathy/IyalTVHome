@@ -27,14 +27,33 @@ public class DateClock extends TextClock {
 
     @Override
     public void setText(CharSequence text, BufferType type) {
-        super.setText(tamilDays(text), type);
+        super.setText(tamilDays(getContext(), text), type);
     }
 
-    private static CharSequence tamilDays(CharSequence text) {
-        if (text == null || !"ta".equals(Locale.getDefault().getLanguage())) return text;
+    static boolean isTaLatn(Locale loc) {
+        return loc != null && "ta".equals(loc.getLanguage()) && "Latn".equals(loc.getScript());
+    }
+
+    /** Formats a Latin-script Tanglish date (ICU has no ta-Latn CLDR month/weekday tables). */
+    static CharSequence formatTaLatnDate(Context ctx, Locale loc, CharSequence fallback) {
+        if (ctx == null || !isTaLatn(loc)) return fallback;
+        Calendar c = Calendar.getInstance();
+        int[] days = {R.string.wd_sun, R.string.wd_mon, R.string.wd_tue, R.string.wd_wed,
+                R.string.wd_thu, R.string.wd_fri, R.string.wd_sat};
+        int idx = Math.max(0, Math.min(6, c.get(Calendar.DAY_OF_WEEK) - 1));
+        String wd = ctx.getString(days[idx]);
+        String dayMonth = new SimpleDateFormat("d MMM", Locale.ENGLISH).format(c.getTime());
+        return wd + ", " + dayMonth;
+    }
+
+    private static CharSequence tamilDays(Context ctx, CharSequence text) {
+        Locale loc = Locale.getDefault();
+        if (text == null || ctx == null) return text;
+        if (isTaLatn(loc)) return formatTaLatnDate(ctx, loc, text);
+        if (!"ta".equals(loc.getLanguage())) return text;
         String s = text.toString();
-        s = swap(s, Calendar.SATURDAY, "காரி");
-        s = swap(s, Calendar.WEDNESDAY, "அறிவன்");
+        s = swap(s, Calendar.SATURDAY, ctx.getString(R.string.weekday_sat_ta));
+        s = swap(s, Calendar.WEDNESDAY, ctx.getString(R.string.weekday_wed_ta));
         return s;
     }
 

@@ -51,7 +51,8 @@ final class HomeProfilePane {
     private String boundProfiles;
 
     private String profileSignature(boolean isTamil) {
-        StringBuilder key = new StringBuilder(Boolean.toString(isTamil));
+        String locTag = activity.getResources().getConfiguration().getLocales().get(0).toLanguageTag();
+        StringBuilder key = new StringBuilder(locTag).append(':').append(isTamil);
         Profiles.Profile active = Profiles.active(activity);
         key.append('|').append(active == null ? "" : active.id);
         for (Profiles.Profile profile : Profiles.list(activity)) {
@@ -219,7 +220,7 @@ final class HomeProfilePane {
 
         // 1. Exact Fire TV "Who's Watching...?" heading (32sp, #F0F0F0, top=140dp)
         heading = new TextView(activity);
-        heading.setText(isTamil ? "யார் பார்க்கிறார்கள்?" : "Who's watching?");
+        heading.setText(activity.getString(R.string.profile_whos));
         heading.setTextColor(HomeTheme.GRAY_50);
         heading.setTextSize(32f);
         heading.setTypeface(theme.fontRegular);

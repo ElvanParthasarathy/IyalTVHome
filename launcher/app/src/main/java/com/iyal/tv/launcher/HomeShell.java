@@ -98,6 +98,7 @@ final class HomeShell {
     private View lastDockFocus;
     private View displayedShelfTab;
     private boolean shelfTransitionPending;
+    private boolean pendingScrollReset;
     private int focusedAppIndex = 0;
     private boolean appsFromHome = false;
     private GridReturn gridReturn = GridReturn.STRIP;
@@ -234,7 +235,8 @@ final class HomeShell {
                 // focus. It must not schedule a Profile transition over the new pane.
                 if (suppressingTabFocus) return;
                 if (lastDockFocus != null && lastDockFocus != btn) {
-                    resetContentScrollBelow();
+                    // Defer until the outgoing shelf is hidden so it never snaps while visible.
+                    pendingScrollReset = true;
                 }
                 lastDockFocus = btn;
                 if ("more".equals(kind) && mode == Mode.APPS && !appsFromHome) {
@@ -293,7 +295,7 @@ final class HomeShell {
             @Override public void onPinnedFocused(int appIndex, View tile) {
                 if (suppressingTabFocus) return;
                 if (lastDockFocus != null && lastDockFocus != tile) {
-                    resetContentScrollBelow();
+                    pendingScrollReset = true;
                 }
                 lastDockFocus = tile;
                 appsOverlay.fadeSpotlightOut();
@@ -382,6 +384,12 @@ final class HomeShell {
         inputsPane.scrollView().scrollTo(0, 0);
     }
 
+    private void flushPendingScrollReset() {
+        if (!pendingScrollReset) return;
+        pendingScrollReset = false;
+        resetContentScrollBelow();
+    }
+
     private void queueShelf() {
         queueShelf(false);
     }
@@ -444,9 +452,9 @@ final class HomeShell {
                 ? contextRow.order(recent) : null;
         appsOverlay.setActionsVisible(!recent);
         String key = more ? "more" : recent ? "recent" : "home";
-        String title = more ? (isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels")
-                : recent ? (isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened")
-                : (isTamil ? "உங்கள் செயலிகள்" : "Your apps");
+        String title = more ? activity.getString(R.string.home_apps_channels)
+                : recent ? activity.getString(R.string.nav_recent)
+                : activity.getString(R.string.your_apps);
         appsOverlay.showApps(order, title, key);
         return true;
     }
@@ -462,6 +470,7 @@ final class HomeShell {
         }
         boolean reveal = shelfTransitionPending;
         shelfTransitionPending = false;
+        flushPendingScrollReset();
         rebuildCurrentShelf();
         View active = usesContextPane(tab) ? contextPane.view() : appsOverlay.view();
         active.animate().cancel();
@@ -837,19 +846,19 @@ final class HomeShell {
             String title;
             int color;
             if (mode == Mode.SETTINGS) {
-                title = isTamil ? "அமைப்புகள்" : "Settings";
+                title = activity.getString(R.string.settings);
                 color = 0xFF3A3F4B;
             } else if (mode == Mode.INPUTS) {
-                title = isTamil ? "உள்ளீடுகள்" : "Inputs";
+                title = activity.getString(R.string.inputs);
                 color = 0xFF39414E;
             } else if (mode == Mode.PROFILE) {
-                title = isTamil ? "சுயவிவரங்கள்" : "Profiles";
+                title = activity.getString(R.string.profile_title);
                 color = 0xFF47335C;
             } else if (navBar.moreAppsBtn().hasFocus()) {
-                title = isTamil ? "மேலும் செயலிகள்" : "More Apps";
+                title = activity.getString(R.string.nav_more_apps);
                 color = 0xFF363D4A;
             } else {
-                title = isTamil ? "முகப்பு" : "Home";
+                title = activity.getString(R.string.nav_home);
                 color = 0xFF343B47;
             }
             showHeroSection(title, color, hero.lastDotIndex(), false);
@@ -1175,6 +1184,7 @@ final class HomeShell {
             appsOverlay.view().setVisibility(View.GONE);
             settingsPane.view().setVisibility(View.GONE);
             inputsPane.view().setVisibility(View.GONE);
+            flushPendingScrollReset();
             profilePane.view().setVisibility(View.VISIBLE);
             spring.snapTo(0f);
             profilePane.applyFloat(0f);
@@ -1205,6 +1215,7 @@ final class HomeShell {
             contextPane.view().setVisibility(View.GONE);
             profilePane.view().setVisibility(View.GONE);
             inputsPane.view().setVisibility(View.GONE);
+            flushPendingScrollReset();
             settingsPane.view().setVisibility(View.VISIBLE);
             settingsPane.view().scrollTo(0, 0);
             spring.snapTo(0f);
@@ -1235,6 +1246,7 @@ final class HomeShell {
             contextPane.view().setVisibility(View.GONE);
             profilePane.view().setVisibility(View.GONE);
             settingsPane.view().setVisibility(View.GONE);
+            flushPendingScrollReset();
             inputsPane.view().setVisibility(View.VISIBLE);
             inputsPane.scrollView().scrollTo(0, 0);
             spring.snapTo(0f);

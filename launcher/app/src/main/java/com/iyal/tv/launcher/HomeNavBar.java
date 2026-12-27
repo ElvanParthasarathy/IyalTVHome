@@ -165,7 +165,7 @@ final class HomeNavBar {
 
         if (callbacks.hasInputs()) {
             inputsBtn = makeQuickIcon(R.drawable.ic_inputs_nav,
-                    isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
+                    activity.getString(R.string.inputs), 0xFF39414E,
                     theme.dp(INPUTS_ICON_BOX_DP), callbacks::onInputsClicked);
             inputsBtn.setId(View.generateViewId());
             inputsBgCircle = inputsBtn.getChildAt(0);
@@ -174,7 +174,7 @@ final class HomeNavBar {
             leftIcons.add(inputsBtn);
         }
 
-        wifiLabel = isTamil ? "வைஃபை" : "Wi-Fi";
+        wifiLabel = activity.getString(R.string.wifi);
         wifiBtn = makeQuickIcon(R.drawable.ic_wifi_nav,
                 wifiLabel, 0xFF264047,
                 theme.dp(ICON_BOX_DP), callbacks::onWifiClicked);
@@ -184,7 +184,7 @@ final class HomeNavBar {
         leftIcons.add(wifiBtn);
 
         btBtn = makeQuickIcon(R.drawable.ic_bt_nav,
-                isTamil ? "புளூடூத்" : "Bluetooth", 0xFF2F3A52,
+                activity.getString(R.string.nav_bluetooth), 0xFF2F3A52,
                 theme.dp(ICON_BOX_DP), callbacks::onAudioOutputClicked);
         btBtn.setId(View.generateViewId());
         bar.addView(btBtn);
@@ -196,7 +196,7 @@ final class HomeNavBar {
         leftIcons.add(homeBtn);
 
         recentBtn = makeQuickIcon(R.drawable.ic_recent_nav,
-                isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened", 0xFF343B47,
+                activity.getString(R.string.nav_recent), 0xFF343B47,
                 theme.dp(ICON_BOX_DP), callbacks::onRecentClicked);
         recentBtn.setId(View.generateViewId());
         bar.addView(recentBtn);
@@ -229,7 +229,7 @@ final class HomeNavBar {
         bar.addView(settingsBtn);
 
         navLabel = new TextView(activity);
-        navLabel.setText(isTamil ? "முகப்பு" : "Home");
+        navLabel.setText(activity.getString(R.string.nav_home));
         navLabel.setTextColor(HomeTheme.GRAY_50);
         navLabel.setTextSize(12f);
         navLabel.setTypeface(theme.fontMedium);
@@ -270,11 +270,11 @@ final class HomeNavBar {
     }
 
     void syncLocale(boolean isTamil) {
-        if (inputsBtn != null) quickLabels.put(inputsBtn, isTamil ? "உள்ளீடுகள்" : "Inputs");
-        quickLabels.put(recentBtn, isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened");
-        if (btBtn != null) quickLabels.put(btBtn, isTamil ? "ஒலி வெளியீடு" : "Audio output");
-        if (activeLabelTarget == homeBtn) navLabel.setText(isTamil ? "முகப்பு" : "Home");
-        else if (activeLabelTarget == profileBtn) navLabel.setText(isTamil ? "சுயவிவரங்கள்" : "Profiles");
+        if (inputsBtn != null) quickLabels.put(inputsBtn, activity.getString(R.string.inputs));
+        quickLabels.put(recentBtn, activity.getString(R.string.nav_recent));
+        if (btBtn != null) quickLabels.put(btBtn, activity.getString(R.string.audio_output));
+        if (activeLabelTarget == homeBtn) navLabel.setText(activity.getString(R.string.nav_home));
+        else if (activeLabelTarget == profileBtn) navLabel.setText(activity.getString(R.string.profile_title));
         else if (activeLabelTarget != null && quickLabels.containsKey(activeLabelTarget)) {
             navLabel.setText(quickLabels.get(activeLabelTarget));
         }
@@ -283,7 +283,7 @@ final class HomeNavBar {
     void refreshNetwork(HomeShell.NetworkState state) {
         if (wifiBtn == null || wifiIcon == null || state == null) return;
         wifiLabel = (state.label != null && !state.label.isEmpty())
-                ? state.label : (isTamil() ? "வைஃபை" : "Wi-Fi");
+                ? state.label : activity.getString(R.string.wifi);
         quickLabels.put(wifiBtn, wifiLabel);
         if (!state.online) {
             wifiIcon.setImageResource(R.drawable.ic_wifi_off_nav);
@@ -472,7 +472,7 @@ final class HomeNavBar {
         animateIconScale(homeIcon, lit, homeSelected);
         homeIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
         if (focused && floatTarget < 0.25f) {
-            showLabelFor(homeBtn, isTamil() ? "முகப்பு" : "Home");
+            showLabelFor(homeBtn, activity.getString(R.string.nav_home));
         } else if (!focused && activeLabelTarget == homeBtn) {
             hideLabelNow();
         }
@@ -774,7 +774,7 @@ final class HomeNavBar {
                 clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
                 slideSpotlightTo(v, 1f, true);
-                String label = isTamil() ? "சுயவிவரங்கள்" : "Profiles";
+                String label = activity.getString(R.string.profile_title);
                 showLabelFor(v, label);
                 callbacks.onTabFocused("profile", label, 0xFF47335C, leftIcons.indexOf(v), v);
             } else if (activeLabelTarget == v) {
@@ -811,7 +811,7 @@ final class HomeNavBar {
             if (f) {
                 clearOtherSelections(v);
                 slideSpotlightTo(v, 1f, true);
-                String label = isTamil() ? "முகப்பு" : "Home";
+                String label = activity.getString(R.string.nav_home);
                 callbacks.onTabFocused("home", label, 0xFF343B47, leftIcons.indexOf(v), v);
             }
             updateHomeVisual(f, currentFloat);
@@ -912,7 +912,7 @@ final class HomeNavBar {
                 updateHomeVisual(false, currentFloat);
                 hideLabelNow();
                 slideSpotlightTo(v, 1f, true);
-                String label = isTamil() ? "மேலும் செயலிகள்" : "More Apps";
+                String label = activity.getString(R.string.nav_more_apps);
                 callbacks.onTabFocused("more", label, 0xFF363D4A, leftIcons.size() + pinnedViews.size(), v);
             }
         });
@@ -961,7 +961,7 @@ final class HomeNavBar {
                 updateHomeVisual(false, currentFloat);
                 hideLabelNow();
                 slideSpotlightTo(v, 1f, true);
-                String label = isTamil() ? "அமைப்புகள்" : "Settings";
+                String label = activity.getString(R.string.settings);
                 callbacks.onTabFocused("settings", label, 0xFF3A3F4B, leftIcons.size() + pinnedViews.size() + 1, v);
             }
             updateSettingsVisual(f);
