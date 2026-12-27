@@ -80,6 +80,9 @@ final class HomeNavBar {
     private View homeBgCircle;
     private ImageView homeIcon;
     private FrameLayout inputsBtn;
+    private View inputsBgCircle;
+    private ImageView inputsIcon;
+    private boolean inputsSelected = false;
     private FrameLayout recentBtn;
     private FrameLayout wifiBtn;
     private ImageView wifiIcon;
@@ -178,6 +181,8 @@ final class HomeNavBar {
                     isTamil ? "உள்ளீடுகள்" : "Inputs", 0xFF39414E,
                     theme.dp(INPUTS_ICON_BOX_DP), callbacks::onInputsClicked);
             inputsBtn.setId(View.generateViewId());
+            inputsBgCircle = inputsBtn.getChildAt(0);
+            inputsIcon = findQuickIconImage(inputsBtn);
             bar.addView(inputsBtn);
             leftIcons.add(inputsBtn);
         }
@@ -481,6 +486,24 @@ final class HomeNavBar {
             moreAppsSelected = false;
             updateMoreAppsVisual(false);
         }
+        if (focused != inputsBtn && inputsSelected) {
+            inputsSelected = false;
+            updateInputsVisual(false);
+        }
+    }
+
+    void setInputsSelected(boolean selected) {
+        this.inputsSelected = selected;
+        updateInputsVisual(inputsBtn != null && inputsBtn.hasFocus());
+    }
+
+    private void updateInputsVisual(boolean focused) {
+        if (inputsBgCircle == null || inputsIcon == null) return;
+        boolean lit = focused || inputsSelected;
+        inputsBtn.setTranslationZ(lit ? 16f * theme.d : 0f);
+        animateCircle(inputsBgCircle, lit);
+        animateIconScale(inputsIcon, lit, false);
+        inputsIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
     }
 
     void updateSettingsVisual(boolean focused) {
@@ -550,6 +573,9 @@ final class HomeNavBar {
             hideLabelNow();
         } else if (activeLabelTarget != null && activeLabelTarget.hasFocus()) {
             alignLabelTo(activeLabelTarget);
+            if (currentFloat <= 0.25f && pendingLabelShow == null) {
+                navLabel.setAlpha(1f - HomeTheme.clamp01(currentFloat / 0.25f));
+            }
         }
     }
 
@@ -745,10 +771,14 @@ final class HomeNavBar {
         quickLabels.put(wrap, title);
 
         wrap.setOnFocusChangeListener((v, f) -> {
-            v.setTranslationZ(f ? 16f * theme.d : 0f);
-            animateCircle(bgCircle, f);
-            animateIconScale(icon, f, false);
-            icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+            if (v == inputsBtn) {
+                updateInputsVisual(f);
+            } else {
+                v.setTranslationZ(f ? 16f * theme.d : 0f);
+                animateCircle(bgCircle, f);
+                animateIconScale(icon, f, false);
+                icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+            }
             if (f) {
                 clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);

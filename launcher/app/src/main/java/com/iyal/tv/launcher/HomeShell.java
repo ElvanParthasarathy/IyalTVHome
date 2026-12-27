@@ -140,11 +140,7 @@ final class HomeShell {
         FrameLayout.LayoutParams ppLp = HomeTheme.matchParent();
         root.addView(profilePane.view(), ppLp);
 
-        contextRow = new HomeContextRow(activity, theme, adapter, actions);
-        FrameLayout.LayoutParams contextLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        contextLp.topMargin = theme.dp(HomeTheme.DOCK_REST_Y_DP + HomeTheme.NAV_ROW_H_DP + 30);
-        root.addView(contextRow, contextLp);
+        contextRow = new HomeContextRow(activity, adapter, actions);
 
         // 4. Settings 5x2 grid pane
         settingsPane = new HomeSettingsPane(activity, theme, new HomeSettingsPane.Callbacks() {
@@ -186,7 +182,7 @@ final class HomeShell {
         appsOverlay = new HomeAppsOverlay(activity, theme, isTamil, new HomeAppsOverlay.Callbacks() {
             @Override public void onAppFocused(int appIndex) {
                 focusedAppIndex = appIndex;
-                if (mode == Mode.HOME) showHeroApp(appIndex, true);
+                if (mode == Mode.HOME && appIndex >= 0) showHeroApp(appIndex, true);
             }
             @Override public void onAppClicked(int appIndex) { adapter.launchAt(appIndex); }
             @Override public void onAppLongClick(int appIndex) { openOptions(appIndex); }
@@ -399,31 +395,27 @@ final class HomeShell {
         boolean recent = tab == navBar.recentBtn();
         java.util.List<Integer> order = recent || tab == navBar.homeBtn() ? contextRow.order(recent) : null;
         if (more || (order != null && !order.isEmpty())) {
-            contextRow.hide();
             String title = more ? (isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels")
                     : recent ? (isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened")
                     : (isTamil ? "உங்கள் செயலிகள்" : "Your apps");
             appsOverlay.showApps(order, title);
-            appsOverlay.view().animate().cancel();
-            appsOverlay.view().setVisibility(View.VISIBLE);
-            appsOverlay.view().setAlpha(1f);
         } else {
-            appsOverlay.view().setVisibility(View.GONE);
-            contextRow.show(navBar, tab, isTamil);
+            appsOverlay.showContext(contextRow.build(navBar, tab, isTamil));
         }
+        appsOverlay.view().animate().cancel();
+        appsOverlay.view().setVisibility(View.VISIBLE);
+        appsOverlay.view().setAlpha(1f);
     }
 
     private boolean appTab(View tab) {
-        return tab == navBar.homeBtn() || tab == navBar.recentBtn() || tab == navBar.moreAppsBtn();
+        return tab != null && (tab == navBar.homeBtn() || tab == navBar.recentBtn()
+                || tab == navBar.moreAppsBtn() || tab == navBar.wifiBtn()
+                || tab == navBar.btBtn() || navBar.pinnedIndexOf(tab) >= 0);
     }
 
     private void enterShelf() {
         setMode(Mode.HOME, true);
         showShelf();
-        if (contextRow.getVisibility() == View.VISIBLE) {
-            if (contextRow.enter()) playNavSound(KeyEvent.KEYCODE_DPAD_DOWN);
-            return;
-        }
         if (appsOverlay.firstStripTile() == null) return;
         appsFromHome = lastDockFocus != navBar.moreAppsBtn();
         gridReturn = GridReturn.STRIP;
@@ -460,17 +452,6 @@ final class HomeShell {
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
 
         if (mode == Mode.NOTIFICATIONS && notifOverlay.move(event)) return true;
-        if (mode == Mode.HOME && contextRow.hasFocus() && !movingMode && !optionsDrawer.isOpen()) {
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_MENU) return true;
-            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_BACK) {
-                if ((code == KeyEvent.KEYCODE_BACK ? up : down) && lastDockFocus != null) {
-                    lastDockFocus.requestFocus();
-                    if (down) playNavSound(code);
-                }
-                return true;
-            }
-        }
-
         if (code == KeyEvent.KEYCODE_MENU) {
             if (up && !optionsDrawer.isOpen() && !movingMode
                     && focusedAppIndex >= 0 && focusedAppIndex < adapter.appCount()) {
@@ -743,7 +724,7 @@ final class HomeShell {
 
     void refreshStatus() {
         if (mode == Mode.NOTIFICATIONS) TvNotificationService.refreshNow(activity);
-        if (!contextRow.hasFocus()) queueShelf();
+        queueShelf();
         updateStatusUi();
     }
 
@@ -757,11 +738,11 @@ final class HomeShell {
         View curFocus = activity.getCurrentFocus();
         int restorePinnedIdx = curFocus != null ? navBar.pinnedIndexOf(curFocus) : -1;
         boolean restoreHomeBtn = curFocus == navBar.homeBtn();
-        int contextPin = contextRow.hasFocus() ? navBar.pinnedIndexOf(lastDockFocus) : -1;
-        if (contextPin >= 0) restorePinnedIdx = contextPin;
+        int contextPin = lastDockFocus != null ? navBar.pinnedIndexOf(lastDockFocus) : -1;
 
         refreshProfile();
         navBar.rebuildPinned(adapter);
+        if (contextPin >= 0) lastDockFocus = navBar.pinnedViewAt(contextPin);
         appsOverlay.saveScroll();
         appsOverlay.rebuild(adapter);
         appsDirty = false;
@@ -860,7 +841,6 @@ final class HomeShell {
         Mode prev = this.mode;
         this.mode = next;
         ui.removeCallbacks(updateShelf);
-        if (next != Mode.HOME) contextRow.hide();
         if (next != Mode.APPS) appsOverlay.releaseHiddenGrid();
 
         // Always cancel any in-flight fade-out animators so they cannot overwrite alpha=1f after mode change!
@@ -871,6 +851,7 @@ final class HomeShell {
         appsOverlay.view().animate().cancel();
 
         // Hide all inline panes when switching modes (target mode below re-enables its own).
+        navBar.setInputsSelected(next == Mode.INPUTS);
         if (next != Mode.NOTIFICATIONS) {
             notifOverlay.setActive(false);
             notifOverlay.view().setVisibility(View.GONE);
@@ -980,7 +961,7 @@ final class HomeShell {
         } else if (next == Mode.INPUTS) {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
-            navBar.setLabelsEnabled(false);
+            navBar.setLabelsEnabled(true);
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
             navBar.setSettingsSelected(false);
@@ -1090,11 +1071,11 @@ final class HomeShell {
         settingsPane.setActive(false);
         inputsPane.setActive(false);
         inputsPane.clearSpotlight();
+        navBar.setInputsSelected(false);
         profilePane.view().setVisibility(View.GONE);
         settingsPane.view().setVisibility(View.GONE);
         inputsPane.view().setVisibility(View.GONE);
         hero.view().setVisibility(View.GONE);
-        contextRow.hide();
         mode = Mode.APPS;
         spring.snapTo(1f);
         appsOverlay.setActive(true);

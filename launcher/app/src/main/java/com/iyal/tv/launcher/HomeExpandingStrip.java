@@ -322,6 +322,7 @@ final class HomeExpandingStrip {
         private void ensureCache(int bw, int bh) {
             if (cache.bmp != null && !cache.bmp.isRecycled()
                     && cache.w == bw && cache.h == bh
+                    && cache.radius == radius
                     && cache.stroke == stroke && cache.sidePad == sidePad) {
                 return;
             }

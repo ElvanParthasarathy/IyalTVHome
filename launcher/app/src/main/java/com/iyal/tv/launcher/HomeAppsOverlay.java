@@ -85,6 +85,7 @@ final class HomeAppsOverlay {
     private final HomeExpandingStrip stripExpander;
     private final HomeExpandingStrip actionExpander;
     private java.util.List<Integer> stripOrder;
+    private HomeContextRow.Shelf contextShelf;
     private int stripPosition() {
         return stripOrder == null ? 0 : Math.max(0, stripOrder.indexOf(lastStripIndex));
     }
@@ -631,7 +632,7 @@ final class HomeAppsOverlay {
         actionScroll.setAlpha(1f);
         actionScroll.setTranslationZ(ap >= 0.2f ? 4f * theme.d : 0f);
         float actPeekFade = HomeTheme.clamp01(actionScroll.getScrollX() / (float) Math.max(1, theme.dp(24)));
-        actionLeftPeekDim.setAlpha(actMetaAlpha * actPeekFade);
+        actionLeftPeekDim.setAlpha(contextShelf == null ? actMetaAlpha * actPeekFade : 0f);
 
         // Exact Fire TV vertical positions (ftv_motion_ref.mp4):
         //  - HOME (p=0):  strip = 337.5..432dp, My Apps = 436..530.5dp (4dp below strip)
@@ -821,6 +822,14 @@ final class HomeAppsOverlay {
 
     // Use the same strip, spring, artwork mask and scroll engine for all app rows.
     void showApps(java.util.List<Integer> order, String heading) {
+        showStrip(order, heading, null);
+    }
+
+    void showContext(HomeContextRow.Shelf shelf) {
+        showStrip(shelf.order, shelf.heading, shelf);
+    }
+
+    private void showStrip(java.util.List<Integer> order, String heading, HomeContextRow.Shelf shelf) {
         AppAdapter adapter = gridAdapter;
         if (adapter == null) return;
         int total = adapter.appCount();
@@ -830,7 +839,11 @@ final class HomeAppsOverlay {
             for (int i = start; i < total; i++) order.add(i);
         }
         rowHeader.setText(heading);
-        if (order.equals(stripOrder)) return;
+        if (order.equals(stripOrder) && contextShelf == null && shelf == null) return;
+        contextShelf = shelf;
+        boolean isContext = shelf != null;
+        actionScroll.setVisibility(isContext ? View.GONE : View.VISIBLE);
+        if (isContext) actionLeftPeekDim.setAlpha(0f);
         boolean changed = stripOrder != null;
         stripOrder = new java.util.ArrayList<>(order);
         stripExpander.clear();
@@ -857,7 +870,12 @@ final class HomeAppsOverlay {
             stripRow.addView(c, lp);
             stripTilesByIdx.put(appIdx, c);
             if (stripPos == 0) firstStripTile = c;
-            if (myAppsCard != null) c.setNextFocusDownId(myAppsCard.getId());
+            if (isContext) {
+                c.setNextFocusDownId(c.getId());
+            } else {
+                View downTarget = currentActionTarget();
+                if (downTarget != null) c.setNextFocusDownId(downTarget.getId());
+            }
         }
         stripExpander.clearFocus(false);
         if (stripRow.getHeight() != stripExpander.outerH() && stripRow.getLayoutParams() != null) {
@@ -1017,8 +1035,16 @@ final class HomeAppsOverlay {
         outer.setClipChildren(false);
         outer.setClipToPadding(false);
 
-        FrameLayout surface = HomeAppGrid.buildSharpBannerSurface(
-                activity, theme, adapter, appIdx, HomeTheme.STRIP_RADIUS_DP * theme.d);
+        HomeContextRow.Action action = appIdx < 0 ? contextShelf.actions.get(-appIdx - 1) : null;
+        FrameLayout surface;
+        if (action == null) {
+            surface = HomeAppGrid.buildSharpBannerSurface(
+                    activity, theme, adapter, appIdx, HomeTheme.STRIP_RADIUS_DP * theme.d);
+        } else {
+            outer.setLongClickable(false);
+            outer.setContentDescription(action.title);
+            surface = actionSurface(action.title, action.icon, HomeTheme.STRIP_RADIUS_DP);
+        }
         outer.addView(surface, HomeTheme.matchParent());
 
         int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
@@ -1086,12 +1112,52 @@ final class HomeAppsOverlay {
             }
             return false;
         });
+        if (action != null) {
+            outer.setOnClickListener(v -> action.run.run());
+            return outer;
+        }
         outer.setOnClickListener(v -> callbacks.onAppClicked(appIdx));
         outer.setOnLongClickListener(v -> {
             callbacks.onAppLongClick(appIdx);
             return true;
         });
         return outer;
+    }
+
+    private FrameLayout actionSurface(String label, int icon, float radius) {
+        GradientDrawable restBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
+        restBg.setCornerRadius(radius * theme.d);
+        GradientDrawable focusBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF747474, 0xFF484848});
+        focusBg.setCornerRadius(radius * theme.d);
+
+        FrameLayout surface = new FrameLayout(activity);
+        TextView tv = new TextView(activity);
+        tv.setText(label);
+        tv.setTextColor(HomeTheme.GRAY_50);
+        tv.setTextSize(16f);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        tv.setTypeface(theme.fontMedium);
+        tv.setGravity(Gravity.CENTER);
+        Drawable glyph = activity.getDrawable(icon).mutate();
+        glyph.setTint(HomeTheme.GRAY_50);
+        glyph.setBounds(0, 0, theme.dp(36), theme.dp(36));
+        tv.setCompoundDrawables(null, glyph, null, null);
+        tv.setCompoundDrawablePadding(theme.dp(6));
+        tv.setPadding(theme.dp(8), theme.dp(10), theme.dp(8), theme.dp(8));
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, focusBg);
+        bg.addState(new int[0], restBg);
+        surface.setDuplicateParentStateEnabled(true);
+        tv.setDuplicateParentStateEnabled(true);
+        tv.setBackground(bg);
+        surface.addView(tv, HomeTheme.matchParent());
+        return surface;
     }
 
     private void rebuildActionCards(boolean isTamil) {
@@ -1119,7 +1185,21 @@ final class HomeAppsOverlay {
         getMoreCard.setNextFocusLeftId(myAppsCard.getId());
         getMoreCard.setNextFocusRightId(getMoreCard.getId());
         getMoreCard.setNextFocusDownId(getMoreCard.getId());
+        syncStripDownTarget();
         actionExpander.clearFocus(false);
+    }
+
+    private View currentActionTarget() {
+        return (!lastActionWasMyApps && getMoreCard != null) ? getMoreCard : myAppsCard;
+    }
+
+    private void syncStripDownTarget() {
+        if (contextShelf != null) return;
+        View target = currentActionTarget();
+        if (target == null) return;
+        for (int i = 0; i < stripRow.getChildCount(); i++) {
+            stripRow.getChildAt(i).setNextFocusDownId(target.getId());
+        }
     }
 
     private View makeActionCard(String label, boolean isMyApps, int actionPos, Runnable onClick) {
@@ -1129,34 +1209,8 @@ final class HomeAppsOverlay {
         outer.setClipChildren(false);
         outer.setClipToPadding(false);
 
-        GradientDrawable restBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
-        restBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
-        GradientDrawable focusBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF747474, 0xFF484848});
-        focusBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
-        focusBg.setStroke(0, 0);
-
-        FrameLayout surface = new FrameLayout(activity);
-        TextView tv = new TextView(activity);
-        tv.setText(label);
-        tv.setTextColor(HomeTheme.GRAY_50);
-        tv.setTextSize(16f);
-        tv.setPadding(theme.dp(10), 0, theme.dp(10), 0);
-        tv.setMaxLines(1);
-        tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-        tv.setTypeface(theme.fontMedium);
-        tv.setGravity(Gravity.CENTER);
-        Drawable glyph = activity.getDrawable(isMyApps ? R.drawable.ic_apps_nav : R.drawable.ic_add_nav).mutate();
-        glyph.setTint(HomeTheme.GRAY_50);
-        glyph.setBounds(0, 0, theme.dp(36), theme.dp(36));
-        tv.setCompoundDrawables(null, glyph, null, null);
-        tv.setCompoundDrawablePadding(theme.dp(6));
-        tv.setPadding(theme.dp(8), theme.dp(10), theme.dp(8), theme.dp(8));
-        tv.setBackground(restBg);
-        surface.addView(tv, HomeTheme.matchParent());
+        FrameLayout surface = actionSurface(label, isMyApps ? R.drawable.ic_apps_nav : R.drawable.ic_add_nav,
+                HomeTheme.STRIP_RADIUS_DP);
         outer.addView(surface, HomeTheme.matchParent());
 
         int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
@@ -1180,7 +1234,6 @@ final class HomeAppsOverlay {
 
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {
-            tv.setBackground(f ? focusBg : restBg);
             if (f) {
                 boolean wasActionsFocused = actionsFocused;
                 boolean switchedAction = lastActionWasMyApps != isMyApps;
@@ -1191,6 +1244,7 @@ final class HomeAppsOverlay {
                 stripExpander.clearFocus(true);
                 actionExpander.setFocusedIndex(actionPos, true);
                 updateActionsMeta(isMyApps, animateMeta);
+                syncStripDownTarget();
                 // Play manual tick ONLY for horizontal My Apps <-> Get More Apps moves;
                 // vertical strip -> My Apps already plays NAVIGATION_DOWN via ViewRootImpl.
                 if (wasActionsFocused && switchedAction) {
@@ -1312,12 +1366,17 @@ final class HomeAppsOverlay {
     }
 
     private void updateMiniDetails(AppAdapter adapter, int index, boolean animate) {
-        if (index < 0 || index >= adapter.appCount()) return;
+        if (index >= adapter.appCount()
+                || (index < 0 && (contextShelf == null || -index - 1 >= contextShelf.actions.size()))) {
+            return;
+        }
         if (index == lastAppIndex && animate) return;
         lastAppIndex = index;
-
-        String label = adapter.labelAt(index);
-        Drawable art = adapter.homeBannerAt(index);
+        HomeContextRow.Action action = index < 0 ? contextShelf.actions.get(-index - 1) : null;
+        String label = action == null ? adapter.labelAt(index) : action.title;
+        Drawable art = action == null ? adapter.homeBannerAt(index) : activity.getDrawable(action.icon).mutate();
+        if (action != null) art.setTint(HomeTheme.GRAY_50);
+        miniHint.setText(action == null ? hintText(isTamil) : "");
 
         miniTitle.animate().cancel();
         artPreview.animate().cancel();

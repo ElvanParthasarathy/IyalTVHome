@@ -291,7 +291,7 @@ final class HomeSettingsPane {
         final TextView subRef = sub;
         outer.setOnFocusChangeListener((v, f) -> {
             bevel.animate().cancel();
-            bevel.animate().alpha(f && !compact ? 1f : 0f)
+            bevel.animate().alpha(f ? 1f : 0f)
                     .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                     .setInterpolator(HomeTheme.DECELERATE_1).start();
             v.animate().cancel();

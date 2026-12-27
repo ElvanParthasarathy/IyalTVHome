@@ -72,7 +72,9 @@ final class HomeTheme {
     static final float BEVEL_OUTER_RADIUS_DP = CARD_RADIUS_DP + 1.5f;
     static final float SETTINGS_CARD_RADIUS_DP = CARD_RADIUS_DP;
     static final float SETTINGS_BEVEL_RADIUS_DP = BEVEL_OUTER_RADIUS_DP;
-    static final float EXPANDING_BEVEL_OUTER_RADIUS_DP = 13.0f;
+    // The surface scales by 4/3 inside a fixed-width ring. Match the inner arc to that surface.
+    static final float EXPANDING_BEVEL_OUTER_RADIUS_DP = STRIP_RADIUS_DP * 4f / 3f + HomeExpandingStrip.BEVEL_DP;
+    static final float ACTION_BEVEL_RADIUS_DP = CARD_RADIUS_DP * 4f / 3f + HomeExpandingStrip.BEVEL_DP;
     static final int HERO_DOTS_Y_DP = 235;
     static final int PROFILE_AVATAR_DP = 104;
     static final int PROFILE_PLATE_DP = 124;

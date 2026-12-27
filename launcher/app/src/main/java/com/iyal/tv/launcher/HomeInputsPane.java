@@ -187,14 +187,15 @@ final class HomeInputsPane {
         mcLp.topMargin = theme.dp(106);
         root.addView(metaCol, mcLp);
 
-        // Elliptical radial spotlight behind focused input tile
+        // Stock Fire TV top-left subtle card glow: 320x180dp ellipse peaking at 0x40FFFFFF
+        // centered ~10dp right and ~7dp down from the focused card's outer top-left corner.
         spotlight = new View(activity);
         spotlight.setBackground(new HomeTheme.EllipticalSpotlightDrawable(
-                HomeTheme.SPOTLIGHT_CARD_CENTER, HomeTheme.SPOTLIGHT_CARD_EDGE));
+                HomeTheme.SPOTLIGHT_CARD_CENTER, 0x00FFFFFF));
         spotlight.setAlpha(0f);
         spotlight.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(spotlight, new FrameLayout.LayoutParams(
-                theme.dp(320), theme.dp(165), Gravity.TOP | Gravity.START));
+                theme.dp(320), theme.dp(180), Gravity.TOP | Gravity.START));
 
         // Vertical stack: section header + compact 5-column input tiles
         contentCol = new LinearLayout(activity);
@@ -417,19 +418,44 @@ final class HomeInputsPane {
 
     private void syncSpotlightPosition() {
         if (focusedTile == null) return;
+        float[] pt = spotlightOrigin(focusedTile);
+        spotlight.setTranslationX(pt[0]);
+        spotlight.setTranslationY(pt[1]);
+    }
+
+    private float[] spotlightOrigin(View card) {
         int[] cLoc = new int[2];
         int[] rLoc = new int[2];
-        focusedTile.getLocationInWindow(cLoc);
+        card.getLocationInWindow(cLoc);
         root.getLocationInWindow(rLoc);
-        float cx = (cLoc[0] - rLoc[0]) + focusedTile.getWidth() * 0.5f;
-        float cy = (cLoc[1] - rLoc[1]) + focusedTile.getHeight() * 0.5f;
-        spotlight.setTranslationX(cx - spotlight.getWidth() * 0.5f);
-        spotlight.setTranslationY(cy - spotlight.getHeight() * 0.5f);
+        float sx = card.getScaleX() > 0f ? card.getScaleX() : 1f;
+        float sy = card.getScaleY() > 0f ? card.getScaleY() : 1f;
+        float expandX = card.getWidth() * (HomeSettingsPane.TILE_FOCUS_SCALE - sx) * 0.5f;
+        float expandY = card.getHeight() * (HomeSettingsPane.TILE_FOCUS_SCALE - sy) * 0.5f;
+        float bevelMargin = theme.dp(3.4f) * HomeSettingsPane.TILE_FOCUS_SCALE;
+        // Align the ellipse peak ~10dp right and ~7dp down from the focused bevel's outer top-left.
+        float cx = (cLoc[0] - rLoc[0]) - expandX - bevelMargin + theme.dp(10);
+        float cy = (cLoc[1] - rLoc[1]) - expandY - bevelMargin + theme.dp(7);
+        return new float[]{cx - spotlight.getWidth() * 0.5f, cy - spotlight.getHeight() * 0.5f};
     }
 
     private void moveSpotlightTo(View card) {
-        // Card spotlight removed behind Input tiles; navbar torch-light glow remains intact.
-        spotlight.animate().cancel();
-        spotlight.setAlpha(0f);
+        focusedTile = card;
+        Runnable place = () -> {
+            if (focusedTile != card || card.getWidth() == 0 || spotlight.getWidth() == 0) return;
+            float[] pt = spotlightOrigin(card);
+            spotlight.animate().cancel();
+            if (spotlight.getAlpha() < 0.05f) {
+                spotlight.setTranslationX(pt[0]);
+                spotlight.setTranslationY(pt[1]);
+                spotlight.animate().alpha(1f).setDuration(160)
+                        .setInterpolator(HomeTheme.EASE).start();
+            } else {
+                spotlight.animate().translationX(pt[0]).translationY(pt[1]).alpha(1f)
+                        .setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            }
+        };
+        if (card.getWidth() > 0 && spotlight.getWidth() > 0) place.run();
+        else card.post(place);
     }
 }
