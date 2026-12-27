@@ -24,7 +24,7 @@ import java.util.Map;
  * Exact TV Apps view ("Your apps & channels"):
  *  - Default view: MiniDetails hero (light-weight app title + hint on left, blended app art +
  *    masked app artwork on right), horizontal scrolling 16:9 banner strip with elliptical spotlight
- *    and champagne bevel, plus "My Apps" and "Get More Apps" dark matte action cards directly below.
+ *    and rounded artwork, plus "My Apps" and "Get More Apps" dark matte action cards directly below.
  *  - Clicking "My Apps" opens the full 5-column installed apps grid (Back returns to strip).
  */
 final class HomeAppsOverlay {
@@ -33,7 +33,6 @@ final class HomeAppsOverlay {
         void onAppClicked(int appIndex);
         void onAppLongClick(int appIndex);
         void onGetMoreApps();
-        void onSearch();
         void onFullGridChanged(boolean open);
         void onActionScroll(float progress);
         void onNavFocusSound();
@@ -50,7 +49,6 @@ final class HomeAppsOverlay {
     private static final float ACTION_ROW_GAP_DP = 12f;
     private static final float HEADER_HEIGHT_DP = 24f;
     private static final float CONTENT_TOP_DP = 283f;
-    private static final float BEVEL_SHADOW_PAD_DP = 20f;
     // Let horizontal navigation settle before replacing the previous app's details.
     private static final long DETAILS_HOLD_MS = 350L;
 
@@ -85,7 +83,10 @@ final class HomeAppsOverlay {
     private final HomeScrollEngine actionScroller;
     private final HomeExpandingStrip stripExpander;
     private final HomeExpandingStrip actionExpander;
-    private int stripStartIndex = 0;
+    private java.util.List<Integer> stripOrder;
+    private int stripPosition() {
+        return stripOrder == null ? 0 : Math.max(0, stripOrder.indexOf(lastStripIndex));
+    }
     private int targetActionScrollX = 0;
     private float floatProgress = 0f;
     private float actionProgress = 0f;
@@ -95,7 +96,6 @@ final class HomeAppsOverlay {
     // Full 6-column Fire TV "Your Apps & Games" view (pixel-matched to ftv_apps.xml / ftv_apps.png / ftv_yag_scroll.mp4)
     private final FrameLayout fullGridPane;
     private final TextView fullGridTitle;
-    private final ImageView searchButton;
     private final FrameLayout fullGridTrayHost;
     private final View fullGridTopFade;
     private final ScrollView fullGridScroll;
@@ -236,7 +236,7 @@ final class HomeAppsOverlay {
         // Exact live Fire TV (ftv_motion_ref.mp4) dimensions at 960x540dp:
         //  - rowHeader:    y = 283..307dp (text bottom at ~303.5dp)
         //  - hScroll:      y = 307..443dp (fixed 136dp outer height, cards vertically centered)
-        //  - actionScroll: y = 453..589dp (10dp gap below focused bevel; unfocused card top = 473.75dp)
+        //  - actionScroll: y = 453..589dp (10dp gap below focused card; unfocused card top = 473.75dp)
         int fullW = activity.getResources().getDisplayMetrics().widthPixels - sidePad * 2;
         int initGap = theme.dp(HomeTheme.GRID_GAP_DP);
         int initTileW = (fullW - initGap * (HomeTheme.GRID_COLS - 1)) / HomeTheme.GRID_COLS;
@@ -304,7 +304,7 @@ final class HomeAppsOverlay {
         stripPane.addView(leftPeekDim, lpdLp);
 
         // Action cards directly below: "My Apps" & "Get More Apps" using the EXACT SAME
-        // HomeExpandingStrip layout-expansion geometry, 5dp bevel, 4dp gap, and 400ms scroll engine!
+        // HomeExpandingStrip layout-expansion geometry, and 400ms scroll engine.
         actionScroll = new HorizontalScrollView(activity) {
             @Override
             protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect rect) {
@@ -431,7 +431,7 @@ final class HomeAppsOverlay {
         fullGridRows.setOrientation(LinearLayout.VERTICAL);
         fullGridRows.setClipChildren(false);
         fullGridRows.setClipToPadding(false);
-        // 26dp top padding leaves exact Fire TV gap below tray AND room for Row 1's 1.32x bevel overhang.
+        // 26dp top padding leaves exact Fire TV gap below tray AND room for Row 1's 1.32x focus overhang.
         fullGridRows.setPadding(trayMargin, trayPad, trayMargin, fullGridScrimH + theme.dp(32));
         fullGridScroll.addView(fullGridRows, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -456,7 +456,7 @@ final class HomeAppsOverlay {
         fullGridPane.addView(fullGridTopFade, tfLp);
 
         // Fixed top header band (#1A1A1A) containing Title + Pinned 6-col Tray (drawn ABOVE scrolled rows;
-        // at scrollY==0 fullGridScroll lifts slightly so Row 1's focused bevel overlaps the tray like stock Fire TV).
+        // at scrollY==0 fullGridScroll lifts slightly so Row 1's focused card overlaps the tray like stock Fire TV).
         FrameLayout headerBand = new FrameLayout(activity);
         headerBand.setBackgroundColor(HomeTheme.BG_BASE);
         headerBand.setClipChildren(false);
@@ -479,29 +479,6 @@ final class HomeAppsOverlay {
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         fgtLp.topMargin = theme.dp(34);
         headerBand.addView(fullGridTitle, fgtLp);
-        searchButton = new ImageView(activity);
-        searchButton.setId(View.generateViewId());
-        searchButton.setImageResource(R.drawable.ic_search_nav);
-        searchButton.setContentDescription(isTamil ? "தேடல்" : "Search apps");
-        searchButton.setPadding(theme.dp(10), theme.dp(10), theme.dp(10), theme.dp(10));
-        GradientDrawable searchBg = new GradientDrawable();
-        searchBg.setShape(GradientDrawable.OVAL);
-        searchBg.setColor(0xFF333333);
-        searchButton.setBackground(searchBg);
-        searchButton.setFocusable(true);
-        searchButton.setColorFilter(HomeTheme.GRAY_50);
-        searchButton.setOnFocusChangeListener((v,f) -> {
-            searchBg.setColor(f ? HomeTheme.GRAY_50 : 0xFF333333);
-            searchButton.setColorFilter(f ? HomeTheme.BG_BASE : HomeTheme.GRAY_50);
-            v.animate().scaleX(f ? 1.12f : 1f).scaleY(f ? 1.12f : 1f)
-                    .setDuration(HomeTheme.FOCUS_UP_MS).setInterpolator(HomeTheme.EASE).start();
-        });
-        searchButton.setOnClickListener(v -> callbacks.onSearch());
-        FrameLayout.LayoutParams searchLp = new FrameLayout.LayoutParams(theme.dp(42), theme.dp(42),
-                Gravity.TOP | Gravity.END);
-        searchLp.setMarginEnd(theme.dp(HomeTheme.SIDE_PAD_DP));
-        searchLp.topMargin = theme.dp(30);
-        headerBand.addView(searchButton, searchLp);
 
         fullGridTrayHost = new FrameLayout(activity);
         fullGridTrayHost.setClipChildren(false);
@@ -588,7 +565,7 @@ final class HomeAppsOverlay {
 
     void saveScroll() {
         stripExpander.clearFocus(true);
-        int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
+        int stripPos = stripPosition();
         int restX = stripExpander.baseLeft(stripPos);
         // Retarget an unfinished glide even when it is passing the resting offset.
         if (stripScroller.target() != restX) {
@@ -600,7 +577,7 @@ final class HomeAppsOverlay {
         if (showingFullGrid) return firstGridTile;
         View t = stripTilesByIdx.get(lastStripIndex);
         if (t == null) t = firstStripTile;
-        int stripPos = Math.max(0, lastStripIndex - stripStartIndex);
+        int stripPos = stripPosition();
         final int targetX = stripExpander.baseLeft(stripPos);
         if (Math.abs(hScroll.getScrollX() - targetX) > theme.dp(4f)) {
             stripScroller.snapTo(targetX);
@@ -657,7 +634,7 @@ final class HomeAppsOverlay {
 
         // Exact Fire TV vertical positions (ftv_motion_ref.mp4):
         //  - HOME (p=0):  strip = 337.5..432dp, My Apps = 436..530.5dp (4dp below strip)
-        //  - APPS (p=1):  strip outer = 307..443dp, My Apps top = 473.75dp (30.75dp below bevel)
+        //  - APPS (p=1):  strip outer = 307..443dp, My Apps top = 473.75dp (30.75dp below card)
         //  - MY APPS:     My Apps outer = 224..360dp (234x136dp, centered with Get More Apps)
         float baseShift = (1f - clamped) * theme.dp(HOME_STRIP_SHIFT_DP);
         float actionTuck = -(1f - clamped) * theme.dp(HOME_ACTION_TUCK_DP);
@@ -781,7 +758,6 @@ final class HomeAppsOverlay {
         View target = gridTilesByIdx.get(focusIndex);
         if (target == null) target = firstGridTile;
         if (target != null) target.requestFocus();
-        else searchButton.requestFocus();
         stripPane.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         stripPane.setVisibility(View.GONE);
         fullGridPane.animate().alpha(1f).setDuration(180).setInterpolator(HomeTheme.EASE).start();
@@ -800,7 +776,7 @@ final class HomeAppsOverlay {
     private void updateTopFade(int scrollY) {
         float fade = HomeTheme.clamp01(scrollY / (float) Math.max(1, theme.dp(8)));
         fullGridTopFade.setAlpha(fade);
-        // Allow Row 1's focused bevel to cleanly overlap the pinned tray edge at scrollY == 0
+        // Allow Row 1's focused card to cleanly overlap the pinned tray edge at scrollY == 0
         // (matching stock Fire TV f0036); clip strictly beneath the tray once scrolled.
         boolean atTop = scrollY <= 1;
         fullGridScroll.setClipChildren(!atTop);
@@ -832,16 +808,37 @@ final class HomeAppsOverlay {
 
     void rebuild(AppAdapter adapter) {
         gridAdapter = adapter;
-        stripExpander.clear();
-        stripRow.removeAllViews();
         fullGridTrayHost.removeAllViews();
         fullGridRows.removeAllViews();
-        stripTilesByIdx.clear();
         gridTilesByIdx.clear();
-        firstStripTile = null;
         firstGridTile = null;
 
+        if (showingFullGrid) buildGrid(adapter);
+        stripOrder = null;
+        showApps(null, isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels");
+    }
+
+    // Use the same strip, spring, artwork mask and scroll engine for all app rows.
+    void showApps(java.util.List<Integer> order, String heading) {
+        AppAdapter adapter = gridAdapter;
+        if (adapter == null) return;
         int total = adapter.appCount();
+        if (order == null) {
+            order = new java.util.ArrayList<>();
+            int start = total > HomeTheme.DOCK_PINNED_COUNT ? HomeTheme.DOCK_PINNED_COUNT : 0;
+            for (int i = start; i < total; i++) order.add(i);
+        }
+        rowHeader.setText(heading);
+        if (order.equals(stripOrder)) return;
+        boolean changed = stripOrder != null;
+        stripOrder = new java.util.ArrayList<>(order);
+        stripExpander.clear();
+        stripRow.removeAllViews();
+        stripTilesByIdx.clear();
+        firstStripTile = null;
+        focusedStripTile = null;
+        if (changed || !order.contains(lastStripIndex)) lastStripIndex = order.isEmpty() ? 0 : order.get(0);
+        stripScroller.snapTo(0);
         int fullW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
         int cols = HomeTheme.GRID_COLS;
@@ -849,21 +846,16 @@ final class HomeAppsOverlay {
         int tileH = Math.round(tileW * 9f / 16f);
         stripExpander.configure(tileW, tileH, gap);
 
-        // Skip only apps actually pinned on the dock. The separate full grid has six columns.
         builtOnce = true;
-        int start = total > HomeTheme.DOCK_PINNED_COUNT ? HomeTheme.DOCK_PINNED_COUNT : 0;
-        stripStartIndex = start;
-        lastStripIndex = total > 0 ? Math.max(start, Math.min(total - 1, lastStripIndex)) : 0;
-        for (int i = start; i < total; i++) {
-            final int appIdx = i;
-            final int stripPos = i - start;
+        for (int stripPos = 0; stripPos < order.size(); stripPos++) {
+            final int appIdx = order.get(stripPos);
             View c = makeExpandingStripCard(adapter, appIdx, stripPos);
             c.setId(View.generateViewId());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, tileH);
-            if (i > start) lp.setMarginStart(gap);
+            if (stripPos > 0) lp.setMarginStart(gap);
             stripRow.addView(c, lp);
-            stripTilesByIdx.put(i, c);
-            if (i == start) firstStripTile = c;
+            stripTilesByIdx.put(appIdx, c);
+            if (stripPos == 0) firstStripTile = c;
             if (myAppsCard != null) c.setNextFocusDownId(myAppsCard.getId());
         }
         stripExpander.clearFocus(false);
@@ -884,10 +876,15 @@ final class HomeAppsOverlay {
             getMoreCard.setNextFocusUpId(firstStripTile.getId());
         }
 
-        // Keep a single copy of the app views on Home. The six-column page is
-        // materialized only when requested, or immediately during a live reorder.
-        if (showingFullGrid) buildGrid(adapter);
-        if (total > 0) updateMiniDetails(adapter, lastStripIndex, false);
+        if (!order.isEmpty()) updateMiniDetails(adapter, lastStripIndex, false);
+    }
+
+    boolean moveDown(View current) {
+        if (!showingFullGrid && !isStripTile(current)) return false;
+        int id = current.getNextFocusDownId();
+        if (id == View.NO_ID || id == current.getId()) return false;
+        View next = root.findViewById(id);
+        return next != null && next.isShown() && next.requestFocus();
     }
 
     void releaseHiddenGrid() {
@@ -920,7 +917,7 @@ final class HomeAppsOverlay {
             tray.setPadding(trayPad, trayPad, trayPad, trayPad);
             GradientDrawable trayBg = new GradientDrawable();
             trayBg.setColor(HomeTheme.GRAY_700);
-            trayBg.setCornerRadius(12.0f * theme.d);
+            trayBg.setCornerRadius(17f * theme.d);
             tray.setBackground(trayBg);
             fullGridTrayHost.addView(tray, HomeTheme.matchParent());
 
@@ -1005,9 +1002,7 @@ final class HomeAppsOverlay {
             View dv = gridTilesByIdx.get(downIdx);
             if (lv != null) v.setNextFocusLeftId(lv.getId());
             if (rv != null) v.setNextFocusRightId(rv.getId());
-            if (i < yagCols) v.setNextFocusUpId(searchButton.getId());
-            else if (uv != null) v.setNextFocusUpId(uv.getId());
-            if (i == 0) searchButton.setNextFocusDownId(v.getId());
+            if (uv != null) v.setNextFocusUpId(uv.getId());
             if (dv != null) v.setNextFocusDownId(dv.getId());
         }
 
@@ -1022,27 +1017,10 @@ final class HomeAppsOverlay {
         outer.setClipToPadding(false);
 
         FrameLayout surface = HomeAppGrid.buildSharpBannerSurface(
-                activity, theme, adapter, appIdx, HomeTheme.CARD_RADIUS_DP * theme.d);
+                activity, theme, adapter, appIdx, HomeTheme.STRIP_RADIUS_DP * theme.d);
         outer.addView(surface, HomeTheme.matchParent());
 
-        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
-        int outerW = stripExpander.outerW();
-        int outerH = stripExpander.outerH();
-        int expandTop = (outerH - stripExpander.tileH()) / 2;
-        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = stripExpander.createBevelDrawable(
-                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
-                HomeExpandingStrip.BEVEL_DP * theme.d,
-                shadowPad);
-        View bevelView = new View(activity);
-        bevelView.setBackground(bevelDrawable);
-        bevelView.setAlpha(0f);
-        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
-                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
-        bLp.leftMargin = -shadowPad;
-        bLp.topMargin = -expandTop - shadowPad;
-        outer.addView(bevelView, bLp);
-
-        stripExpander.add(outer, surface, bevelView, bevelDrawable);
+        stripExpander.add(outer, surface);
 
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {
@@ -1153,35 +1131,17 @@ final class HomeAppsOverlay {
         tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         tv.setTypeface(theme.fontMedium);
         tv.setGravity(Gravity.CENTER);
-        Drawable glyph = activity.getDrawable(isMyApps ? R.drawable.ic_tile_apps : R.drawable.ic_add_nav).mutate();
+        Drawable glyph = activity.getDrawable(isMyApps ? R.drawable.ic_apps_nav : R.drawable.ic_add_nav).mutate();
         glyph.setTint(HomeTheme.GRAY_50);
-        glyph.setBounds(0, 0, theme.dp(30), theme.dp(30));
+        glyph.setBounds(0, 0, theme.dp(36), theme.dp(36));
         tv.setCompoundDrawables(null, glyph, null, null);
         tv.setCompoundDrawablePadding(theme.dp(6));
-        tv.setPadding(theme.dp(8), theme.dp(15), theme.dp(8), theme.dp(9));
+        tv.setPadding(theme.dp(8), theme.dp(10), theme.dp(8), theme.dp(8));
         tv.setBackground(restBg);
         surface.addView(tv, HomeTheme.matchParent());
         outer.addView(surface, HomeTheme.matchParent());
 
-        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
-        int outerW = actionExpander.outerW();
-        int outerH = actionExpander.outerH();
-        int expandTop = (outerH - actionExpander.tileH()) / 2;
-        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = actionExpander.createBevelDrawable(
-                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
-                HomeExpandingStrip.BEVEL_DP * theme.d,
-                shadowPad);
-        View bevelView = new View(activity);
-        bevelView.setBackground(bevelDrawable);
-        bevelView.setAlpha(0f);
-        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
-                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
-        bLp.leftMargin = -shadowPad;
-        bLp.topMargin = -expandTop - shadowPad;
-        outer.addView(bevelView, bLp);
-
-        bevelView.setVisibility(View.GONE);
-        actionExpander.add(outer, surface, bevelView, bevelDrawable);
+        actionExpander.add(outer, surface);
 
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {

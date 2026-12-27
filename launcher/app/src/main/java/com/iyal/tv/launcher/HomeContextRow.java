@@ -88,37 +88,31 @@ final class HomeContextRow extends LinearLayout {
             action(R.drawable.ic_menu_bluetooth, ta ? "புளூடூத்" : "Bluetooth",
                     () -> actions.onSystemAction(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
         } else {
-            boolean recent = tab == dock.recentBtn();
-            SharedPreferences history = history();
-            ArrayList<Integer> indices = new ArrayList<>();
-            for (int i = 0; i < apps.appCount(); i++) {
-                String pkg = apps.packageAt(i);
-                if (pkg != null && history.getLong(pkg, 0) > 0) indices.add(i);
-            }
-            indices.sort((a,b) -> Long.compare(history.getLong(apps.packageAt(b), 0),
-                    history.getLong(apps.packageAt(a), 0)));
-            if (recent) {
-                heading.setText(indices.isEmpty() ? (ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet")
-                        : activity.getString(R.string.last_opened,
-                            LastOpened.describe(activity, history.getLong(apps.packageAt(indices.get(0)), 0))));
-            } else {
-                // The dock already contains favourites. Fill the free slots with
-                // other visible apps instead of showing a second copy of the dock.
-                heading.setText(indices.isEmpty() ? (ta ? "உங்கள் செயலிகள்" : "Your apps")
-                        : (ta ? "சமீபத்தியவை மற்றும் பிற செயலிகள்" : "Recent and other apps"));
-                while (indices.size() > 2) indices.remove(indices.size() - 1);
-                for (int i = HomeTheme.DOCK_PINNED_COUNT; i < apps.appCount() && indices.size() < 5; i++)
-                    if (!indices.contains(i)) indices.add(i);
-            }
-            for (int i = 0; i < Math.min(5, indices.size()); i++) banner(indices.get(i));
-            if (!recent && indices.isEmpty()) heading.setText(ta ? "செயலிகள்" : "Apps");
-            if (indices.isEmpty()) action(R.drawable.ic_tile_apps, ta ? "எனது செயலிகள்" : "My Apps",
+            heading.setText(ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet");
+            action(R.drawable.ic_apps_nav, ta ? "எனது செயலிகள்" : "My Apps",
                     () -> dock.moreAppsBtn().performClick());
         }
         animate().cancel();
         setVisibility(VISIBLE);
         setAlpha(0f);
         animate().alpha(1f).setDuration(200).setInterpolator(HomeTheme.EASE).start();
+    }
+
+    ArrayList<Integer> order(boolean recentOnly) {
+        SharedPreferences history = history();
+        ArrayList<Integer> recent = new ArrayList<>();
+        for (int i = 0; i < apps.appCount(); i++) {
+            String pkg = apps.packageAt(i);
+            if (pkg != null && history.getLong(pkg, 0) > 0) recent.add(i);
+        }
+        recent.sort((a,b) -> Long.compare(history.getLong(apps.packageAt(b), 0),
+                history.getLong(apps.packageAt(a), 0)));
+        if (recentOnly) return recent;
+        while (recent.size() > 2) recent.remove(recent.size() - 1);
+        for (int i = HomeTheme.DOCK_PINNED_COUNT; i < apps.appCount() && recent.size() < 5; i++)
+            if (!recent.contains(i)) recent.add(i);
+        if (recent.isEmpty()) for (int i = 0; i < apps.appCount(); i++) recent.add(i);
+        return recent;
     }
 
     private SharedPreferences history() {

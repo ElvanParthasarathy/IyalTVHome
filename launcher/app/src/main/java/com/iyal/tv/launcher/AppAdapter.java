@@ -166,6 +166,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float MIN_HEIGHT_FIT = 0.85f;
 
     private final Context ctx;
+    private final boolean lowRam;
     private final int rowsBelowDock;
     private final boolean dockTitle;
     /** The owner's saved order (reorder button, Order): key -> rank. Empty when there is none or it no longer applies. */
@@ -214,6 +215,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
         this.ctx = ctx;
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        lowRam = am != null && am.isLowRamDevice();
         this.listener = listener;
         this.dockSize = dockSize;
         this.favourites = cfg.dockApps;
@@ -294,6 +297,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (banner == null && (icon == null || emptyArtwork(icon))) {
                 icon = pm.getDefaultActivityIcon();
             }
+            if (lowRam) {
+                banner = limitBitmap(banner, 512, 288);
+                icon = limitBitmap(icon, 192, 192);
+            }
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
@@ -346,6 +353,18 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (name == null || !name.startsWith("banner_")) return null;
         int id = ctx.getResources().getIdentifier(name, "drawable", ctx.getPackageName());
         return id != 0 ? ctx.getDrawable(id) : null;
+    }
+
+    // Bound retained software artwork on low-memory TVs. Package resources may share the source.
+    private Drawable limitBitmap(Drawable artwork, int width, int height) {
+        if (!(artwork instanceof android.graphics.drawable.BitmapDrawable)) return artwork;
+        Bitmap src = ((android.graphics.drawable.BitmapDrawable) artwork).getBitmap();
+        if (src == null || src.isRecycled() || src.getConfig() == Bitmap.Config.HARDWARE) return artwork;
+        float scale = Math.min((float) width / src.getWidth(), (float) height / src.getHeight());
+        if (scale >= 1f) return artwork;
+        Bitmap scaled = Bitmap.createScaledBitmap(src, Math.max(1, Math.round(scale * src.getWidth())),
+                Math.max(1, Math.round(scale * src.getHeight())), true);
+        return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), scaled);
     }
 
     private Drawable loadBanner(PackageManager pm, ResolveInfo ri) {
@@ -786,7 +805,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     Drawable homeBannerAt(int position) {
         Drawable banner = bannerAt(position);
-        return banner != null ? banner : new AppFallbackDrawable(iconAt(position));
+        if (banner == null) return new AppFallbackDrawable(iconAt(position));
+        Drawable.ConstantState state = banner.getConstantState();
+        return state == null ? banner : state.newDrawable(ctx.getResources());
     }
 
     Drawable iconAt(int position) {

@@ -112,13 +112,13 @@ final class HomeSettingsPane {
                         (Runnable) callbacks::onNotifications},
                 {R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)},
-                {R.drawable.ic_tile_remote, activity.getString(R.string.remap_title),
+                {R.drawable.ic_tile_remote_control, activity.getString(R.string.remap_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_REMAP)},
                 {R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)},
                 {R.drawable.ic_tile_globe, activity.getString(R.string.language_label),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_LANGUAGE)},
-                {R.drawable.ic_tile_apps, isTamil ? "செயலிகள்" : "Applications",
+                {R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
                         (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)},
                 {R.drawable.ic_tile_update, activity.getString(R.string.about_update_title),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)},
@@ -234,14 +234,13 @@ final class HomeSettingsPane {
         inner.setPadding(theme.dp(10), theme.dp(compact ? 12 : 24), theme.dp(10), theme.dp(8));
 
         float cardRadius = (compact ? HomeTheme.CARD_RADIUS_DP : HomeTheme.SETTINGS_CARD_RADIUS_DP) * theme.d;
-        float bevelRadius = (compact ? HomeTheme.BEVEL_OUTER_RADIUS_DP : HomeTheme.SETTINGS_BEVEL_RADIUS_DP) * theme.d;
         GradientDrawable restBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
         restBg.setCornerRadius(cardRadius);
         GradientDrawable focusBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF525252, 0xFF333333});
+                new int[]{0xFF666666, 0xFF414141});
         focusBg.setCornerRadius(cardRadius);
         inner.setBackground(restBg);
         outer.addView(inner, HomeTheme.matchParent());
@@ -279,21 +278,8 @@ final class HomeSettingsPane {
             inner.addView(sub);
         }
 
-        View bevel = new View(activity);
-        int bp = theme.dp(3.4f);
-        bevel.setBackground(new HomeTheme.BevelFrameDrawable(
-                bevelRadius, 4.0f * theme.d));
-        bevel.setAlpha(0f);
-        FrameLayout.LayoutParams bLp = HomeTheme.matchParent();
-        bLp.setMargins(-bp, -bp, -bp, -bp);
-        outer.addView(bevel, bLp);
-
         final TextView subRef = sub;
         outer.setOnFocusChangeListener((v, f) -> {
-            bevel.animate().cancel();
-            bevel.animate().alpha(f && !compact ? 1f : 0f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
-                    .setInterpolator(HomeTheme.DECELERATE_1).start();
             v.animate().cancel();
             v.animate()
                     .scaleX(f ? TILE_FOCUS_SCALE : 1f)
