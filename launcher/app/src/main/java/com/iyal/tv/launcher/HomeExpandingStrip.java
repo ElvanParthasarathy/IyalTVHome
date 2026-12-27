@@ -137,7 +137,9 @@ final class HomeExpandingStrip {
     }
 
     int targetScrollForIndex(int index) {
-        if (index < 0) return 0;
+        // The first card's tiny anchor shift follows expansion below, in fractional
+        // pixels. Scrolling it independently produces a late whole-pixel nudge.
+        if (index <= 0) return 0;
         float pull = (index > 0) ? Math.max(0f, gapPx - theme.dp(FOCUS_GAP_DP)) : 0f;
         return Math.max(0, Math.round(baseLeft(index) - pull + theme.dp(ANCHOR_SHIFT_DP)));
     }
@@ -212,6 +214,8 @@ final class HomeExpandingStrip {
 
     private void applyGeometry() {
         float cumulative = 0f;
+        float firstAnchor = items.isEmpty() ? 0f
+                : theme.dp(ANCHOR_SHIFT_DP) * items.get(0).currentP;
         float prevP = 0f;
         float pull = Math.max(0f, gapPx - theme.dp(FOCUS_GAP_DP));
         float baseInnerScaleX = innerW / (float) tileW;
@@ -233,7 +237,7 @@ final class HomeExpandingStrip {
             if (i > 0) {
                 cumulative -= pull * HomeTheme.clamp01(prevP + p);
             }
-            it.outer.setTranslationX(cumulative);
+            it.outer.setTranslationX(cumulative - firstAnchor);
             it.outer.setTranslationZ(p > 0.005f ? zMax * p : 0f);
             it.outer.setElevation(p > 0.005f ? eMax * p : 0f);
 

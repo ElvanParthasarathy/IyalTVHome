@@ -29,6 +29,12 @@ final class Profiles {
     static final int MAX_NAME = 32;
     static final String DEFAULT_ID = "default";
     private static final String PREFS = "profiles", LIST = "list", ACTIVE = "active";
+    private static final android.util.LruCache<String, android.graphics.Bitmap> AVATAR_CACHE =
+            new android.util.LruCache<>(12);
+
+    static void clearAvatarCache() {
+        AVATAR_CACHE.evictAll();
+    }
 
     private Profiles() {
     }
@@ -118,7 +124,10 @@ final class Profiles {
         for (Profile p : all) {
             if (!p.id.equals(id)) continue;
             // An explicit avatar edit replaces an old imported photo while keeping the profile ID.
-            if (p.shape != shape || p.color != color) photoFile(ctx, id).delete();
+            if (p.shape != shape || p.color != color) {
+                photoFile(ctx, id).delete();
+                clearAvatarCache();
+            }
             p.name = clean(name);
             p.shape = shape;
             p.color = color;
@@ -133,6 +142,7 @@ final class Profiles {
         if (all.size() <= 1) return;
         for (int i = 0; i < all.size(); i++) if (all.get(i).id.equals(id)) all.remove(i--);
         save(ctx, all);
+        clearAvatarCache();
         if (id.equals(prefs(ctx).getString(ACTIVE, ""))) setActive(ctx, all.get(0).id);
     }
 
@@ -190,26 +200,51 @@ final class Profiles {
         return new java.io.File(ctx.getFilesDir(), "avatar_" + Math.abs(id.hashCode()) + ".img");
     }
 
+    static int avatarSampleSize(int outWidth, int outHeight, int targetPx) {
+        int px = Math.max(1, targetPx);
+        int sample = 1;
+        if (outWidth > 0 && outHeight > 0) {
+            int halfW = outWidth / 2;
+            int halfH = outHeight / 2;
+            while ((halfW / sample) >= px && (halfH / sample) >= px) {
+                sample *= 2;
+            }
+        }
+        return sample;
+    }
+
     /** Preserves an existing cached avatar, with the original local avatar as fallback. */
     static android.graphics.drawable.Drawable loadAvatarDrawable(Context ctx, Profile p, int sizePx) {
+        int px = Math.max(1, sizePx);
         java.io.File f = photoFile(ctx, p.id);
         if (f.exists() && f.length() > 0) {
+            String key = p.id + ":" + px + ":" + f.lastModified() + ":" + f.length();
+            android.graphics.Bitmap cached = AVATAR_CACHE.get(key);
+            if (cached != null && !cached.isRecycled()) {
+                return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), cached);
+            }
             try {
-                android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = avatarSampleSize(bounds.outWidth, bounds.outHeight, px);
+                android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
                 if (raw != null) {
-                    android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888);
                     android.graphics.Canvas c = new android.graphics.Canvas(out);
-                    android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                    c.drawCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f, paint);
+                    android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    c.drawCircle(px / 2f, px / 2f, px / 2f, paint);
                     paint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
-                    android.graphics.Rect dst = new android.graphics.Rect(0, 0, sizePx, sizePx);
+                    android.graphics.Rect dst = new android.graphics.Rect(0, 0, px, px);
                     c.drawBitmap(raw, null, dst, paint);
                     raw.recycle();
+                    AVATAR_CACHE.put(key, out);
                     return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), out);
                 }
             } catch (Exception ignored) {}
         }
-        return new ProfileAvatar(ctx, p.shape, p.color, sizePx);
+        return new ProfileAvatar(ctx, p.shape, p.color, px);
     }
 
     private static SharedPreferences prefs(Context ctx) {

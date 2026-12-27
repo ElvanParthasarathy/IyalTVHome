@@ -1,14 +1,8 @@
 package com.iyal.tv.launcher;
 
 import android.app.Activity;
-import android.app.PendingIntent;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.media.MediaMetadata;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
 import android.text.TextUtils;
 import android.view.View;
 import java.util.ArrayList;
@@ -86,7 +80,6 @@ final class HomeContextRow {
             shelf.heading = last == 0 ? (ta ? "செயலி விருப்பங்கள்" : "App options")
                     : activity.getString(R.string.last_opened, LastOpened.describe(activity, last));
             shelf.order.add(pinned);
-            addPlayback(shelf, pkg, pinned, ta);
             shelf.action(R.drawable.ic_menu_info, activity.getString(R.string.library_app_info),
                     () -> actions.onAppInfo(pkg));
         } else if (tab == dock.wifiBtn()) {
@@ -108,9 +101,11 @@ final class HomeContextRow {
             shelf.action(R.drawable.ic_menu_bluetooth, ta ? "புளூடூத்" : "Bluetooth",
                     () -> actions.onSystemAction(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
         } else {
-            shelf.heading = ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet";
-            shelf.action(R.drawable.ic_apps_nav, ta ? "எனது செயலிகள்" : "My Apps",
-                    () -> dock.moreAppsBtn().performClick());
+            shelf.heading = ta ? "சமீபத்தில் திறந்தவை" : "Recently opened";
+            shelf.action(R.drawable.ic_recent_nav,
+                    ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet",
+                    ta ? "திறக்கும் செயலிகள் இங்கே காட்டப்படும்" : "Apps you open will appear here",
+                    null, () -> {});
         }
         return shelf;
     }
@@ -135,36 +130,5 @@ final class HomeContextRow {
     private SharedPreferences history() {
         Profiles.Profile profile = Profiles.active(activity);
         return activity.getSharedPreferences("recent_" + (profile == null ? "" : profile.id), Context.MODE_PRIVATE);
-    }
-
-    private void addPlayback(Shelf shelf, String pkg, int index, boolean ta) {
-        if (pkg == null || !TvNotificationService.isConnected()) return;
-        try {
-            MediaSessionManager manager = activity.getSystemService(MediaSessionManager.class);
-            if (manager == null) return;
-            for (MediaController session : manager.getActiveSessions(
-                    new ComponentName(activity, TvNotificationService.class))) {
-                if (!pkg.equals(session.getPackageName())) continue;
-                PlaybackState state = session.getPlaybackState();
-                if (state == null || (state.getState() != PlaybackState.STATE_PLAYING
-                        && state.getState() != PlaybackState.STATE_PAUSED)) continue;
-                MediaMetadata metadata = session.getMetadata();
-                CharSequence title = metadata == null ? null : metadata.getText(MediaMetadata.METADATA_KEY_TITLE);
-                boolean playing = state.getState() == PlaybackState.STATE_PLAYING;
-                String label = playing ? (ta ? "இப்போது இயங்குகிறது" : "Now playing")
-                        : (ta ? "இடைநிறுத்தப்பட்டது" : "Paused");
-                shelf.heading = TextUtils.isEmpty(title) ? label : label + " · " + title;
-                PendingIntent player = session.getSessionActivity();
-                if (player != null && pkg.equals(player.getCreatorPackage())) {
-                    shelf.action(R.drawable.ic_menu_open, ta ? "பிளேயருக்குத் திரும்பு" : "Return to player", () -> {
-                        try { player.send(); }
-                        catch (PendingIntent.CanceledException e) { apps.launchAt(index); }
-                    });
-                }
-                return;
-            }
-        } catch (RuntimeException unavailable) {
-            // Permission can disappear while a session is being read. The local actions still work.
-        }
     }
 }

@@ -1,0 +1,13 @@
+<!-- Jai wordmark vector from avatars_svg/avatar_jai.svg, tightly framed to bbox (208 x 98.556). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="208dp"
+    android:height="99dp"
+    android:viewportWidth="208"
+    android:viewportHeight="98.556">
+    <group android:translateX="-24" android:translateY="-78.722">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M24.000,78.722 L86.113,119.634 L85.884,87.775 L85.655,78.722 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M24.802,146.852 A30.484,30.426 0 1,0 85.770,146.852 A30.484,30.426 0 1,0 24.802,146.852 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M139.747,79.180 L93.219,177.278 L184.326,177.278 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M197.620,79.180 L197.620,177.278 L232.000,177.278 L232.000,79.180 Z"/>
+    </group>
+</vector>

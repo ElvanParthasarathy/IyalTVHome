@@ -20,6 +20,7 @@ import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.util.LruCache;
 import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
@@ -345,12 +346,18 @@ final class HomeTheme {
                 Shader.TileMode.CLAMP);
     }
 
-    /** Brushed metallic bevel frame cached once into a Bitmap per card size. */
+    private static final LruCache<String, Bitmap> BEVEL_CACHE = new LruCache<>(16);
+
+    static void clearBevelCache() {
+        BEVEL_CACHE.evictAll();
+    }
+
+    /** Brushed metallic bevel frame shared across cards via a bounded cache keyed by size/shape. */
     static final class BevelFrameDrawable extends Drawable {
         private final float radius;
         private final float stroke;
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private Bitmap cache;
+        private String key;
         private int cw, ch;
 
         BevelFrameDrawable(float radius, float stroke) {
@@ -362,13 +369,24 @@ final class HomeTheme {
         protected void onBoundsChange(Rect b) {
             super.onBoundsChange(b);
             int w = b.width(), h = b.height();
-            if (w <= 0 || h <= 0) return;
-            if (cache != null && cw == w && ch == h) return;
-            if (cache != null) cache.recycle();
-            cw = w;
-            ch = h;
-            cache = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(cache);
+            if (w <= 0 || h <= 0) {
+                key = null;
+                cw = 0;
+                ch = 0;
+                return;
+            }
+            if (cw != w || ch != h || key == null) {
+                cw = w;
+                ch = h;
+                key = w + ":" + h + ":" + Math.round(radius * 100f) + ":" + Math.round(stroke * 100f);
+            }
+        }
+
+        private Bitmap getOrCreate(int w, int h, String k) {
+            Bitmap cached = BEVEL_CACHE.get(k);
+            if (cached != null && !cached.isRecycled()) return cached;
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
 
             Paint sh1 = new Paint(Paint.ANTI_ALIAS_FLAG);
             sh1.setStyle(Paint.Style.STROKE);
@@ -407,11 +425,15 @@ final class HomeTheme {
             c.drawRoundRect(r1, radius + stroke * 0.2f, radius + stroke * 0.2f, sh1);
             c.restoreToCount(sc);
             c.drawRoundRect(bevelR, radius, radius, bevel);
+            BEVEL_CACHE.put(k, bmp);
+            return bmp;
         }
 
         @Override
         public void draw(Canvas canvas) {
-            if (cache != null) canvas.drawBitmap(cache, getBounds().left, getBounds().top, bmpPaint);
+            if (key == null || cw <= 0 || ch <= 0) return;
+            Bitmap bmp = getOrCreate(cw, ch, key);
+            canvas.drawBitmap(bmp, getBounds().left, getBounds().top, bmpPaint);
         }
 
         @Override public void setAlpha(int alpha) { bmpPaint.setAlpha(alpha); }

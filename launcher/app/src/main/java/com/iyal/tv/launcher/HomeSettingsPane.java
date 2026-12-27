@@ -38,7 +38,6 @@ final class HomeSettingsPane {
         void onSystemAction(String settingsAction);
         void onSettingsSubpage(int page);
         void onTileFocused();
-        void onNotifications();
         void onNetwork();
     }
 
@@ -85,12 +84,6 @@ final class HomeSettingsPane {
         return idx >= 0 ? idx : lastFocusedIndex;
     }
     View tileAt(int index) { return (index >= 0 && index < tiles.size()) ? tiles.get(index) : null; }
-    private View notificationTile;
-    private View badge;
-    View notifications() { return notificationTile; }
-    void setCount(int count) {
-        if (badge != null) badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
-    }
 
     void setActive(boolean active) {
         scroll.setDescendantFocusability(active
@@ -112,26 +105,30 @@ final class HomeSettingsPane {
         tiles.clear();
         firstTile = null;
 
-        Object[][] items = new Object[][]{
-                {R.drawable.ic_tile_network, isTamil ? "பிணையம்" : "Network", (Runnable) callbacks::onNetwork},
-                {R.drawable.ic_tile_device, activity.getString(R.string.settings_system),
-                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_SETTINGS)},
-                {R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)},
-                {R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
-                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)},
-                {R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)},
-                {R.drawable.ic_tile_remote_control, activity.getString(R.string.remap_title),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_REMAP)},
-                {R.drawable.ic_tile_globe, activity.getString(R.string.language_label),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_LANGUAGE)},
-                {R.drawable.ic_tile_update, activity.getString(R.string.about_update_title),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)},
-                {R.drawable.ic_tile_about, activity.getString(R.string.about_title),
-                        (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)},
-                {R.drawable.ic_notif_nav, isTamil ? "அறிவிப்புகள்" : "Notifications", (Runnable) callbacks::onNotifications}
-        };
+        java.util.List<Object[]> list = new java.util.ArrayList<>();
+        list.add(new Object[]{R.drawable.ic_tile_network, isTamil ? "பிணையம்" : "Network", (Runnable) callbacks::onNetwork});
+        list.add(new Object[]{R.drawable.ic_tile_device, activity.getString(R.string.settings_system),
+                (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_SETTINGS)});
+        list.add(new Object[]{R.drawable.ic_tile_account, activity.getString(R.string.profile_title),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_PROFILES)});
+        list.add(new Object[]{R.drawable.ic_apps_nav, isTamil ? "செயலிகள்" : "Applications",
+                (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)});
+        list.add(new Object[]{R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)});
+        list.add(new Object[]{R.drawable.ic_tile_remote_control, activity.getString(R.string.remap_title),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_REMAP)});
+        list.add(new Object[]{R.drawable.ic_tile_globe, activity.getString(R.string.language_label),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_LANGUAGE)});
+        list.add(new Object[]{R.drawable.ic_tile_update, activity.getString(R.string.about_update_title),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_UPDATE)});
+        list.add(new Object[]{R.drawable.ic_tile_about, activity.getString(R.string.about_title),
+                (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_ABOUT)});
+        if (SpecialSettings.hasAny(activity)) {
+            list.add(new Object[]{R.drawable.ic_tile_system,
+                    isTamil ? "சிறப்பு அணுகல்" : "Special access",
+                    (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_SPECIAL)});
+        }
+        Object[][] items = list.toArray(new Object[0][]);
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
         int gap = theme.dp(TILE_GAP_DP);
@@ -157,35 +154,37 @@ final class HomeSettingsPane {
             if (col > 0) lp.setMarginStart(gap);
             row.addView(tile, lp);
             tiles.add(tile);
-            if ((int) items[i][0] == R.drawable.ic_notif_nav) {
-                notificationTile = tile;
-                badge = new View(activity);
-                GradientDrawable dot = new GradientDrawable();
-                dot.setShape(GradientDrawable.OVAL);
-                dot.setColor(0xFFFFA732);
-                badge.setBackground(dot);
-                FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(theme.dp(9), theme.dp(9),
-                        Gravity.TOP | Gravity.END);
-                pos.topMargin = pos.rightMargin = theme.dp(10);
-                ((FrameLayout) tile).addView(badge, pos);
-                setCount(0);
-            }
             if (i == 0) firstTile = tile;
             col = (col + 1) % cols;
         }
-        if (row != null && col > 0) {
-            while (col < cols) {
-                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(tileW, tileH);
-                sp.setMarginStart(gap);
-                row.addView(new View(activity), sp);
-                col++;
-            }
+        // Center a partial final row (4 tiles under 5) while keeping exact card size and 5dp gap.
+        if (row != null && col > 0 && col < cols) {
+            row.setGravity(Gravity.CENTER_HORIZONTAL);
         }
         wireFocusGraph(settingsDockBtn);
     }
 
     void wireFocusGraph(View settingsDockBtn) {
         wireGridGraph(tiles, settingsDockBtn);
+    }
+
+    /** Returns {up, down, left, right} tile indices; up == -1 means focus returns to the dock button. */
+    static int[] gridNeighbors(int index, int count, int cols) {
+        int row = index / cols;
+        int up = row == 0 ? -1 : index - cols;
+        int downIdx = index + cols;
+        int down;
+        if (downIdx < count) {
+            down = downIdx;
+        } else if ((row + 1) * cols < count) {
+            // Keep the rightmost top-row card connected to the last card of a shorter final row.
+            down = count - 1;
+        } else {
+            down = index;
+        }
+        int left = count > 1 ? (index - 1 + count) % count : index;
+        int right = count > 1 ? (index + 1) % count : index;
+        return new int[]{up, down, left, right};
     }
 
     static void wireGridGraph(List<View> tiles, View upDockBtn) {
@@ -196,19 +195,14 @@ final class HomeSettingsPane {
         }
         for (int i = 0; i < n; i++) {
             View t = tiles.get(i);
-            int row = i / cols;
-            int col = i % cols;
-            int upId = row == 0
+            int[] nb = gridNeighbors(i, n, cols);
+            int upId = nb[0] < 0
                     ? (upDockBtn != null ? upDockBtn.getId() : t.getId())
-                    : tiles.get(i - cols).getId();
-            int downIdx = i + cols;
-            int downId = downIdx < n ? tiles.get(downIdx).getId() : t.getId();
-            int leftId = n > 1 ? tiles.get((i - 1 + n) % n).getId() : t.getId();
-            int rightId = n > 1 ? tiles.get((i + 1) % n).getId() : t.getId();
+                    : tiles.get(nb[0]).getId();
             t.setNextFocusUpId(upId);
-            t.setNextFocusDownId(downId);
-            t.setNextFocusLeftId(leftId);
-            t.setNextFocusRightId(rightId);
+            t.setNextFocusDownId(tiles.get(nb[1]).getId());
+            t.setNextFocusLeftId(tiles.get(nb[2]).getId());
+            t.setNextFocusRightId(tiles.get(nb[3]).getId());
         }
     }
 

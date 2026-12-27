@@ -51,10 +51,12 @@ final class LauncherSettingsPanel extends LinearLayout {
     private final boolean motion;
     private final TextView category, stickyHeader, detail;
     private final ImageView symbol;
+    private final LinearLayout identity;
     private final FrameLayout host, viewport, rowsClip;
     private final LinearLayout rows;
     private final View selector;
     private final ScrollView detailScroll;
+    private boolean externalDrawerOpen;
     private final DecelerateInterpolator scrollEase = new DecelerateInterpolator(1.5f);
     private View selected;
     private ValueAnimator scrollAnim;
@@ -76,7 +78,7 @@ final class LauncherSettingsPanel extends LinearLayout {
         setOrientation(HORIZONTAL);
         setBackground(new SettingsBgDrawable(density));
 
-        LinearLayout identity = new LinearLayout(activity);
+        identity = new LinearLayout(activity);
         identity.setOrientation(VERTICAL);
         identity.setGravity(Gravity.CENTER_HORIZONTAL);
         identity.setPadding(0, dp(186), 0, 0);
@@ -150,6 +152,7 @@ final class LauncherSettingsPanel extends LinearLayout {
         detailScroll.setVerticalScrollBarEnabled(false);
         detailScroll.setOverScrollMode(OVER_SCROLL_NEVER);
         detailScroll.setFocusable(false);
+        detailScroll.setFillViewport(true);
         // Stock right_pane_background.xml: 40% #1A1A1A over the radial backdrop.
         detailScroll.setBackgroundColor(0x661A1A1A);
         addView(detailScroll, column(300));
@@ -406,8 +409,36 @@ final class LauncherSettingsPanel extends LinearLayout {
         return super.dispatchKeyEvent(event);
     }
 
+    /** Slides the list flush left of an Android TV right drawer and centers the left pane in 0..296dp. */
+    void setExternalDrawerOpen(boolean open) {
+        if (externalDrawerOpen == open) return;
+        externalDrawerOpen = open;
+        float listShiftX = open ? -dp(64) : 0f;
+        float idShiftX = open ? -dp(32) : 0f;
+        float idScale = open ? 0.90f : 1f;
+        float detailAlpha = open ? 0f : 1f;
+        identity.animate().cancel();
+        viewport.animate().cancel();
+        detailScroll.animate().cancel();
+        if (!motion) {
+            identity.setTranslationX(idShiftX);
+            identity.setScaleX(idScale);
+            identity.setScaleY(idScale);
+            viewport.setTranslationX(listShiftX);
+            detailScroll.setAlpha(detailAlpha);
+            return;
+        }
+        identity.animate().translationX(idShiftX).scaleX(idScale).scaleY(idScale)
+                .setDuration(220L).setInterpolator(scrollEase).start();
+        viewport.animate().translationX(listShiftX).setDuration(220L).setInterpolator(scrollEase).start();
+        detailScroll.animate().alpha(detailAlpha).setDuration(open ? 120L : 180L).start();
+    }
+
     @Override protected void onDetachedFromWindow() {
         cancelScroll();
+        identity.animate().cancel();
+        viewport.animate().cancel();
+        detailScroll.animate().cancel();
         removeCallbacks(detailSwap);
         super.onDetachedFromWindow();
     }

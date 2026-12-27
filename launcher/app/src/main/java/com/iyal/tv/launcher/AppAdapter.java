@@ -15,23 +15,9 @@ import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.provider.Settings;
-import android.text.TextUtils;
 import android.util.DisplayMetrics;
-import android.view.KeyEvent;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
-import android.widget.ImageView;
-import android.widget.TextView;
 import android.widget.Toast;
-
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,23 +29,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * App tiles. The first {@link MainActivity#COLUMNS} positions are the pinned dock (favourites, fixed order,
- * then empty slots up to a full row, see {@link DockSlots}), then the module cards the owner chose to show
- * (by label), the rest is alphabetical.
+ * Installed app catalog, banner loading, order storage, and launch helper used by HomeShell.
  */
-public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-
-    interface TileListener {
-        void onTileFocused(int position, View card);
-
-        /** Called for a D-pad direction key on a tile. Return true when handled (focus stays put). */
-        boolean onTileVerticalKey(int position, int keyCode);
-
-        /** Hold OK on a tile: the activity shows the tile menu (move, remove from Home, app info). */
-        void onTileLongPress(int position, View card);
-        /** Reorder tile clicked: toggle reorder mode. */
-        void onReorderRequested();
-    }
+public class AppAdapter {
 
     static final class Entry {
         static final int APP = 0, HOME_SETTINGS = 1, CARD = 2, EMPTY = 3;
@@ -167,29 +139,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     private final Context ctx;
     private final boolean lowRam;
-    private final int rowsBelowDock;
-    private final boolean dockTitle;
-    /** The owner's saved order (reorder button, Order): key -> rank. Empty when there is none or it no longer applies. */
+    private final boolean needAllIcons;
+    /** The owner's saved order (Order): key -> rank. Empty when there is none or it no longer applies. */
     private Map<String, Integer> savedRanks = Collections.emptyMap();
-    /** Dock size recorded with the saved order (Order.docked), or -1: then dock_apps says which tiles are docked. */
+    /** Dock size recorded with the saved order (Order.docked), or -1. */
     private int savedDocked = -1;
-    /** Reorder mode: no empty dock slots, so every position holds a tile that can move. */
-    private boolean reordering;
-    private String movingKey;
-    private final TileListener listener;
-    private final int dockSize;
-    /** config dock_row: false makes the dock apps the first tiles of one plain grid (names shown, no empty slots). */
-    private final boolean dockRow;
-    /** config always_show_names: the alpha of an unfocused tile's name (0 hides it). */
-    private final float restNameAlpha;
-    /** cinematic_home: only then does a launch record the last-opened app the shelf uses. */
-    private final boolean cinematic;
     /** Dock order (config.xml dock_apps, or a theme's config.json). */
     private final List<String> favourites;
-    /** Grid apps fill the dock slots dock_apps leaves free (config.xml, fill_dock). */
-    private final boolean fillDock;
-    /** Dock apps found at the last reload, and the empty slots after them. */
-    private int docked, emptySlots;
     /** Never shown as tiles (res/values/config.xml, hidden_apps). */
     private Set<String> hidden;
     /** The theme's hidden_apps; the profile's own hidden apps are added to it. */
@@ -201,26 +157,24 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Packages with a leanback entry at the last reload(): their tiles launch with the leanback category. */
     private Set<String> leanbackPackages = new HashSet<>();
     private final boolean showHomeSettings;
-    /** Calmer motion for weak GPUs (config.xml, reduced_motion): no overshoot, shorter fades. */
+    /** Calmer motion for weak GPUs (config.xml, reduced_motion): shorter transitions. */
     private final boolean reducedMotion;
-    /** The focus zoom may overshoot (config.xml, focus_overshoot). */
-    private final boolean focusOvershoot;
     /** Package to the action its tile sends instead of the start screen (config.xml, launch_actions). */
     private final Map<String, String> launchActions;
-    /** Hold OK opens the activity's tile menu (config.xml, tile_menu); false opens App info, as before. */
-    private final boolean tileMenu;
     /** Tile names and bundled banners that replace the app's own (config.xml, app_labels and app_banners). */
     private final Map<String, String> appLabels, appBanners;
     private final List<Entry> items = new ArrayList<>();
 
-    AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
+    AppAdapter(Context ctx, Config cfg) {
+        this(ctx, cfg, true);
+    }
+
+    AppAdapter(Context ctx, Config cfg, boolean needAllIcons) {
         this.ctx = ctx;
         android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
         lowRam = am != null && am.isLowRamDevice();
-        this.listener = listener;
-        this.dockSize = dockSize;
+        this.needAllIcons = needAllIcons;
         this.favourites = cfg.dockApps;
-        this.fillDock = cfg.fillDock;
         this.configHidden = new HashSet<>(cfg.hiddenApps);
         this.hidden = new HashSet<>(configHidden);
         this.libraryPreload = new HashSet<>(cfg.libraryApps);
@@ -228,19 +182,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.advancedEffects = cfg.animations && cfg.advancedEffects;
         this.showHomeSettings = cfg.showHomeSettingsShortcut;
         this.reducedMotion = cfg.reducedMotion;
-        this.focusOvershoot = cfg.focusOvershoot;
-        this.rowsBelowDock = cfg.rowsBelowDock;
-        this.dockTitle = cfg.dockTitle;
-        this.dockRow = cfg.dockRow;
-        this.restNameAlpha = cfg.alwaysShowNames ? 0.75f : 0f;
-        this.cinematic = cfg.cinematicHome;
         this.launchActions = cfg.launchActions;
-        this.tileMenu = cfg.tileMenu;
         this.appLabels = cfg.appLabels;
         this.appBanners = cfg.appBanners;
-        // Tiles keep their identity across reload(), so a focused tile stays on its app instead of
-        // its view being rebound to whatever app now sits in that slot.
-        setHasStableIds(true);
     }
 
     /**
@@ -286,21 +230,22 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             String label = card != null ? card.label : Cards.cleanLabel(
                     appLabels.containsKey(pkg) ? appLabels.get(pkg) : String.valueOf(ri.loadLabel(pm)), pkg);
             if (!seen.add(pkg + '\n' + label)) continue;
-            Drawable icon = ri.loadIcon(pm);
-            if (icon == null) {
-                try {
-                    icon = pm.getApplicationIcon(pkg);
-                } catch (Exception ignored) {}
-            }
             Drawable banner = bundledBanner(appBanners.get(pkg));
             if (banner == null) banner = loadBanner(pm, ri);
+            Drawable icon = null;
+            if (banner == null || needAllIcons) {
+                icon = ri.loadIcon(pm);
+                if (icon == null) {
+                    try {
+                        icon = pm.getApplicationIcon(pkg);
+                    } catch (Exception ignored) {}
+                }
+            }
             if (banner == null && (icon == null || emptyArtwork(icon))) {
                 icon = pm.getDefaultActivityIcon();
             }
-            if (lowRam) {
-                banner = limitBitmap(banner, 512, 288);
-                icon = limitBitmap(icon, 192, 192);
-            }
+            banner = limitBitmap(banner, lowRam ? 512 : 640, lowRam ? 288 : 360);
+            icon = limitBitmap(icon, 192, 192);
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
@@ -341,11 +286,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     new ComponentName(ctx, HomeSettingsActivity.class), null,
                     IconNormalizer.normalize(ctx, ctx.getDrawable(R.drawable.ic_home_settings)), null, 0));
         }
-        docked = 0;
-        emptySlots = 0;
         items.clear();
         items.addAll(fresh);
-        notifyDataSetChanged();
     }
 
     /** A banner_* drawable bundled with the launcher, or null for none or a name that is not one. */
@@ -531,98 +473,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Lets go of every tile and its artwork (Home is in the background and memory is short). */
     void clear() {
         items.clear();
-        notifyDataSetChanged();
-    }
-
-    @NonNull
-    @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        if (viewType == 2) {
-            View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_reorder_tile, parent, false);
-            return new ReorderHolder(v, listener, animations, advancedEffects, reducedMotion);
-        }
-        View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app, parent, false);
-        return new Holder(v, listener, animations, advancedEffects, reducedMotion, restNameAlpha, focusOvershoot);
-    }
-
-    @Override
-    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-        if (isReorderAt(position)) {
-            ReorderHolder rh = (ReorderHolder) holder;
-            rh.name.setText(R.string.reorder);
-            // Stays on screen, dimmed, while the apps are rearranged, as on the stock launcher.
-            rh.card.setFocusable(!reordering);
-            boolean focused = rh.card.isFocused();
-            rh.card.setScaleX(focused && animations ? 1.06f : 1f);
-            rh.card.setScaleY(focused && animations ? 1.06f : 1f);
-            rh.icon.setColorFilter(focused ? 0xFF1F1F21 : 0xFFFFFFFF);
-            rh.name.setTextColor(focused ? 0xFF1F1F21 : 0xFFFFFFFF);
-            rh.name.setAlpha(focused ? 1f : 0.85f);
-            return;
-        }
-        Holder h = (Holder) holder;
-        Entry e = items.get(position);
-        if (e.kind == Entry.EMPTY) {
-            h.card.setVisibility(View.INVISIBLE);
-            h.card.setFocusable(false);
-            h.name.setVisibility(View.INVISIBLE);
-            h.banner.setImageDrawable(null);
-            h.icon.setImageDrawable(null);
-            h.card.setOnClickListener(null);
-            h.card.setOnLongClickListener(null);
-            return;
-        }
-        h.card.setVisibility(View.VISIBLE);
-        h.card.setFocusable(true);
-        h.name.setText(e.name);
-        h.name.setVisibility(View.VISIBLE);
-        boolean focused = h.card.isFocused();
-        h.name.setAlpha(focused ? 1f : restNameAlpha);
-        h.name.setEllipsize(TextUtils.TruncateAt.END);   // two lines, then "…": a name no longer scrolls
-        h.card.setScaleX(focused && animations ? focusScale() : 1f);
-        h.card.setScaleY(focused && animations ? focusScale() : 1f);
-        if (h.focusRing != null) {
-            if (focused) {
-                h.focusRing.setVisibility(View.VISIBLE);
-                h.focusRing.setAlpha(1f);
-                h.stopRingBreathing();
-                if (animations && !reducedMotion && !Motion.lowEnd) {
-                    h.card.postDelayed(h.breathingRunnable, Holder.DWELL_BREATHING_DELAY_MS);
-                }
-            } else {
-                h.stopRingBreathing();
-                h.focusRing.setVisibility(View.GONE);
-            }
-        }
-        if (h.reorderPrompt != null) {
-            if (reordering && focused) {
-                boolean isMovingThis = movingKey != null && movingKey.equals(keyAt(position));
-                h.reorderPrompt.setVisibility(View.VISIBLE);
-                h.reorderPrompt.setText(isMovingThis ? R.string.press_to_confirm : R.string.press_to_move);
-            } else {
-                // Reserved while reordering, so the row (and the Done button under it) never changes height.
-                h.reorderPrompt.setVisibility(reordering ? View.INVISIBLE : View.GONE);
-            }
-        }
-        h.banner.setVisibility(View.GONE);
-        h.icon.setImageDrawable(e.icon);
-        h.icon.setVisibility(View.VISIBLE);
-        h.label.setVisibility(View.GONE);
-        h.card.setOnClickListener(v -> launch(e));
-        h.card.setOnLongClickListener(v -> {
-            if (tileMenu) {
-                int pos = h.getBindingAdapterPosition();
-                if (pos != RecyclerView.NO_POSITION) listener.onTileLongPress(pos, v);
-                return true;
-            }
-            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ctx.startActivity(i);
-            } catch (ActivityNotFoundException ignored) {
-            }
-            return true;
-        });
     }
 
     /** The apps the person in use has chosen not to see; the next reload leaves them out. */
@@ -667,32 +517,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
     }
 
-    boolean isReorderAt(int position) {
-        return items.size() > 1 && position == items.size();
-    }
-
-    @Override
-    public int getItemCount() {
-        return items.size() + (items.size() > 1 ? 1 : 0);
-    }
-
     int appCount() { return items.size(); }
-
-    @Override
-    public int getItemViewType(int position) {
-        if (isReorderAt(position)) return 2;
-        return 0;
-    }
 
     boolean containsPackage(String pkg) {
         for (Entry entry : items) if (entry.pkg.equals(pkg)) return true;
         return false;
-    }
-
-    @Override
-    public long getItemId(int position) {
-        if (isReorderAt(position)) return Long.MIN_VALUE + 1;
-        return items.get(position).component.flattenToShortString().hashCode();
     }
 
     /** Uses this saved order and dock size from the next reload() (Order.ranks, Order.docked). */
@@ -701,45 +530,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         savedDocked = docked;
     }
 
-    /**
-     * A tile in the dock: one of the first savedDocked tiles of the saved order when one was recorded, so an app
-     * the owner moved into the dock stays there (#499); else a dock_apps entry.
-     */
-    private boolean isDocked(Entry e) {
-        if (savedDocked < 0) return favourites.contains(e.pkg);
-        Integer rank = savedRanks.get(e.component.flattenToShortString());
-        return rank != null && rank < savedDocked;
-    }
-
-    /** Reorder mode on or off; takes effect at the next reload() (empty dock slots are left out while on). */
-    void setReordering(boolean on) {
-        if (reordering == on) return;
-        int before = getItemCount();
-        reordering = on;
-        if (!on) movingKey = null;
-        int after = getItemCount();
-        // No rebuild and no rebind of the tiles on screen: either drops the focused view for a frame or two, and the
-        // ring and glow flicker. MainActivity updates the tiles on screen in place and asks for the rest to be
-        // rebound. Only the library tile, which reorder mode leaves out, comes or goes.
-        if (after < before) notifyItemRangeRemoved(after, before - after);
-        else if (after > before) notifyItemRangeInserted(before, after - before);
-    }
-
-    void setMovingKey(String key) {
-        movingKey = key;
-    }
-
-    boolean hasEmptySlots() {
-        return emptySlots > 0;
-    }
-
     /** Tiles that can be moved: everything but the "Default home" tile, which always stays last. */
     int movableCount() {
         int n = items.size();
         return n > 0 && items.get(n - 1).kind == Entry.HOME_SETTINGS ? n - 1 : n;
     }
 
-    /** Keys of the movable tiles in their current order, for Order (empty dock slots are not tiles). */
+    /** Keys of the movable tiles in their current order, for Order. */
     List<String> movableKeys() {
         List<String> keys = new ArrayList<>();
         for (int i = 0; i < movableCount(); i++) {
@@ -749,16 +546,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return keys;
     }
 
-    /** Moves one tile; the others shift by one. Stable ids keep the moved tile's view (and its focus). */
+    /** Moves one tile; the others shift by one. */
     void move(int from, int to) {
         if (from == to || from < 0 || to < 0 || from >= movableCount() || to >= movableCount()) return;
         items.add(to, items.remove(from));
-        notifyItemMoved(from, to);
-        // The dock row hides names by position: rebind the tiles whose side of the dock edge changed.
-        if (from < dockSize || to < dockSize) {
-            int lo = Math.min(from, to), hi = Math.max(from, to);
-            notifyItemRangeChanged(lo, hi - lo + 1);
-        }
     }
 
     /** Stable key for the app at a position (its component), or null. */
@@ -775,18 +566,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return -1;
     }
 
-    /** Dock slots that hold an app: the whole dock unless some slots are empty. */
-    int dockFilled() {
-        return emptySlots > 0 ? docked : dockSize;
-    }
-
-    /** A position focus can land on: an empty dock slot gives the last dock app. */
-    int focusablePosition(int position) {
-        return DockSlots.focusable(position, docked, emptySlots);
-    }
-
     String labelAt(int position) {
-        if (isReorderAt(position)) return ctx.getString(R.string.reorder);
         return position >= 0 && position < items.size() ? items.get(position).label : "";
     }
 
@@ -818,20 +598,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (position >= 0 && position < items.size()) launch(items.get(position));
     }
 
-    /** The tile's artwork, its banner or else its icon, for the cinematic shelf's backdrop (HeroArt). */
-    Drawable artworkAt(int position) {
-        if (position < 0 || position >= items.size()) return null;
-        Entry e = items.get(position);
-        return e.banner != null ? e.banner : e.icon;
-    }
-
-    float focusScale() {
-        return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
-    }
-
     /** A vivid colour sampled from the app's banner (or icon), cached per entry; a card's accent when it set one. */
     int ambientColorAt(int position) {
-        if (isReorderAt(position)) return 0xFF666666;
         if (position < 0 || position >= items.size()) return 0xFF444444;
         Entry e = items.get(position);
         if (e.ambient == 0) e.ambient = vividColor(e.banner != null ? e.banner : e.icon);
@@ -881,226 +649,5 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         hsv[1] = Math.min(1f, hsv[1] * 1.1f);
         hsv[2] = Math.max(0.5f, hsv[2]);
         return Color.HSVToColor(hsv);
-    }
-
-    /** Corner radius for a tile of this width: 16dp at the design width, proportionally less when smaller. */
-    static float cornerRadius(int tileWidthPx, float density) {
-        return 16f * density * Math.min(1f, tileWidthPx / (DESIGN_W_DP * density));
-    }
-
-    @Override
-    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-        super.onViewRecycled(holder);
-        if (holder instanceof Holder) {
-            ((Holder) holder).stopRingBreathing();
-        }
-    }
-
-    static final class Holder extends RecyclerView.ViewHolder {
-        final View card;
-        final Drawable cardBackground;
-        final ImageView banner;
-        final ImageView icon;
-        final TextView label;
-        final TextView name;
-        final TextView reorderPrompt;
-        final View focusRing;
-        final boolean animations;
-        final boolean advancedEffects;
-        final boolean reducedMotion;
-        final float restNameAlpha;
-        final boolean overshoot;
-        private android.animation.ValueAnimator ringAnimator;
-        private final Runnable breathingRunnable = this::startRingBreathing;
-        private static final long DWELL_BREATHING_DELAY_MS = 750;
-        private static final long FOCUS_MS = 150;
-
-        void startRingBreathing() {
-            if (!animations || reducedMotion || Motion.lowEnd || focusRing == null || !card.isFocused()) return;
-            if (ringAnimator != null) {
-                ringAnimator.cancel();
-            }
-            focusRing.setAlpha(1.0f);
-            ringAnimator = android.animation.ValueAnimator.ofFloat(1.0f, 0.40f);
-            ringAnimator.setDuration(1400);
-            ringAnimator.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-            ringAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            ringAnimator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            ringAnimator.addUpdateListener(anim -> {
-                if (focusRing != null) {
-                    focusRing.setAlpha((float) anim.getAnimatedValue());
-                }
-            });
-            ringAnimator.start();
-        }
-
-        void stopRingBreathing() {
-            if (card != null) {
-                card.removeCallbacks(breathingRunnable);
-            }
-            if (ringAnimator != null) {
-                ringAnimator.cancel();
-                ringAnimator = null;
-            }
-            if (focusRing != null) {
-                focusRing.setAlpha(1f);
-            }
-        }
-
-        Holder(View v, TileListener listener, boolean animations, boolean advancedEffects,
-               boolean reducedMotion, float restNameAlpha, boolean overshoot) {
-            super(v);
-            card = v.findViewById(R.id.card);
-            cardBackground = card.getBackground();
-            banner = v.findViewById(R.id.banner);
-            icon = v.findViewById(R.id.icon);
-            label = v.findViewById(R.id.label);
-            name = v.findViewById(R.id.name);
-            if (name instanceof ScrollTextView) ((ScrollTextView) name).setUnclipped(true);
-            reorderPrompt = v.findViewById(R.id.reorderPrompt);
-            focusRing = v.findViewById(R.id.focusRing);
-            this.animations = animations;
-            this.advancedEffects = advancedEffects;
-            this.reducedMotion = reducedMotion;
-            this.restNameAlpha = restNameAlpha;
-            this.overshoot = overshoot;
-
-            final View iconFrame = v.findViewById(R.id.iconFrame);
-            if (iconFrame != null) {
-                iconFrame.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, Outline outline) {
-                        outline.setOval(0, 0, view.getWidth(), view.getHeight());
-                    }
-                });
-                iconFrame.setClipToOutline(true);
-            }
-
-            card.setOnKeyListener((view, keyCode, event) -> {
-                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (keyCode != KeyEvent.KEYCODE_DPAD_UP && keyCode != KeyEvent.KEYCODE_DPAD_DOWN
-                        && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-                int pos = getBindingAdapterPosition();
-                return listener != null && pos != RecyclerView.NO_POSITION && listener.onTileVerticalKey(pos, keyCode);
-            });
-
-            card.setOnFocusChangeListener((view, focused) -> {
-                view.animate().cancel();
-                name.animate().cancel();
-                if (focusRing != null) {
-                    focusRing.animate().cancel();
-                    if (focused) {
-                        stopRingBreathing();
-                        focusRing.setVisibility(View.VISIBLE);
-                        if (animations && !reducedMotion && !Motion.lowEnd) {
-                            // Measured against the stock Google TV launcher: the focus move settles in ~150 ms.
-                            focusRing.setAlpha(0f);
-                            focusRing.animate().alpha(1f).setDuration(FOCUS_MS).start();
-                            card.postDelayed(breathingRunnable, DWELL_BREATHING_DELAY_MS);
-                        } else {
-                            focusRing.setAlpha(1f);
-                        }
-                    } else {
-                        stopRingBreathing();
-                        focusRing.setVisibility(View.GONE);
-                    }
-                }
-                float scale = !animations ? 1f : 1.11f;
-                float s = focused ? scale : 1f;
-                if (!animations) {
-                    view.setScaleX(1f);
-                    view.setScaleY(1f);
-                    name.setAlpha(focused ? 1f : restNameAlpha);
-                } else if (reducedMotion) {
-                    view.animate().scaleX(s).scaleY(s)
-                            .setDuration(focused ? Motion.REDUCED_MS : 60)
-                            .setInterpolator(new DecelerateInterpolator())
-                            .start();
-                    name.setAlpha(focused ? 1f : restNameAlpha);
-                } else {
-                    android.view.ViewPropertyAnimator zoom = view.animate().scaleX(s).scaleY(s)
-                            .setDuration(FOCUS_MS)
-                            .setInterpolator(new DecelerateInterpolator(1f));
-                    // A hardware layer for a 150 ms zoom is built and torn down on every focus move: on a weak GPU
-                    // that was the one slow frame per key press.
-                    if (!Motion.lowEnd) zoom.withLayer();
-                    zoom.start();
-                    name.animate().alpha(focused ? 1f : restNameAlpha)
-                            .setDuration(FOCUS_MS).start();
-                }
-                int pos = getBindingAdapterPosition();
-                if (focused && listener != null && pos != RecyclerView.NO_POSITION) {
-                    listener.onTileFocused(pos, view);
-                }
-            });
-        }
-    }
-
-    static final class ReorderHolder extends RecyclerView.ViewHolder {
-        final View card;
-        final ImageView icon;
-        final TextView name;
-
-        ReorderHolder(View v, TileListener listener, boolean animations, boolean advancedEffects, boolean reducedMotion) {
-            super(v);
-            card = v.findViewById(R.id.card);
-            icon = v.findViewById(R.id.icon);
-            name = v.findViewById(R.id.name);
-            if (name instanceof ScrollTextView) ((ScrollTextView) name).setUnclipped(true);
-
-            // Keeps Left, Right and Down on the row: past the Reorder tile there is nothing, and the focus search would
-            // otherwise jump to the top bar.
-            card.setOnKeyListener((view, keyCode, event) -> {
-                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (keyCode != KeyEvent.KEYCODE_DPAD_UP && keyCode != KeyEvent.KEYCODE_DPAD_DOWN
-                        && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-                int pos = getBindingAdapterPosition();
-                return listener != null && pos != RecyclerView.NO_POSITION && listener.onTileVerticalKey(pos, keyCode);
-            });
-
-            card.setOnFocusChangeListener((view, focused) -> {
-                view.animate().cancel();
-                name.animate().cancel();
-                TitleScroller.set(name, focused);
-                icon.setColorFilter(focused ? 0xFF1F1F21 : 0xFFFFFFFF);
-                name.setTextColor(focused ? 0xFF1F1F21 : 0xFFFFFFFF);
-                float scale = 1.06f;
-                float s = focused ? scale : 1f;
-                if (!animations) {
-                    view.setScaleX(1f);
-                    view.setScaleY(1f);
-                    name.setAlpha(focused ? 1f : 0.85f);
-                } else if (reducedMotion) {
-                    view.animate().scaleX(s).scaleY(s)
-                            .setDuration(focused ? Motion.REDUCED_MS : 60)
-                            .setInterpolator(new DecelerateInterpolator())
-                            .start();
-                    name.setAlpha(focused ? 1f : 0.85f);
-                } else {
-                    view.animate().scaleX(s).scaleY(s)
-                            .setDuration(focused ? 220 : 170)
-                            .setInterpolator(new DecelerateInterpolator(1.5f))
-                            .withLayer().start();
-                    name.animate().alpha(focused ? 1f : 0.85f)
-                            .setDuration(220).start();
-                }
-                int pos = getBindingAdapterPosition();
-                if (focused && listener != null && pos != RecyclerView.NO_POSITION) {
-                    listener.onTileFocused(pos, view);
-                }
-            });
-
-            card.setOnClickListener(v1 -> {
-                if (listener != null) listener.onReorderRequested();
-            });
-
-            card.setOnKeyListener((view, keyCode, event) -> {
-                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (keyCode != KeyEvent.KEYCODE_DPAD_UP && keyCode != KeyEvent.KEYCODE_DPAD_DOWN
-                        && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-                int pos = getBindingAdapterPosition();
-                return listener != null && pos != RecyclerView.NO_POSITION && listener.onTileVerticalKey(pos, keyCode);
-            });
-        }
     }
 }

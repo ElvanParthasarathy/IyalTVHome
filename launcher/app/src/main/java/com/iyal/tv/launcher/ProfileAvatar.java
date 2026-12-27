@@ -34,6 +34,10 @@ final class ProfileAvatar extends Drawable {
 
     private static final LruCache<String, Bitmap> CACHE = new LruCache<>(48);
 
+    static void clearCache() {
+        CACHE.evictAll();
+    }
+
     private final Context context;
     private final int character, gradient, size;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);

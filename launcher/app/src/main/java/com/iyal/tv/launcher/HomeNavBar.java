@@ -439,7 +439,8 @@ final class HomeNavBar {
         int[] wLoc = new int[2];
         target.getLocationInWindow(tLoc);
         root.getLocationInWindow(wLoc);
-        float centerX = (tLoc[0] - wLoc[0]) + target.getWidth() * 0.5f;
+        // Window coordinates include the focused tile scale around its centre.
+        float centerX = (tLoc[0] - wLoc[0]) + target.getWidth() * target.getScaleX() * 0.5f;
         float endX = centerX - spotlight.getWidth() * 0.5f;
 
         int newSlot = slotOf(target);
@@ -653,7 +654,8 @@ final class HomeNavBar {
         int[] wLoc = new int[2];
         target.getLocationInWindow(tLoc);
         root.getLocationInWindow(wLoc);
-        float centerX = (tLoc[0] - wLoc[0]) + target.getWidth() * 0.5f;
+        // Window coordinates include the focused tile scale around its centre.
+        float centerX = (tLoc[0] - wLoc[0]) + target.getWidth() * target.getScaleX() * 0.5f;
         navLabel.setTranslationX(centerX - navLabel.getWidth() * 0.5f);
     }
 

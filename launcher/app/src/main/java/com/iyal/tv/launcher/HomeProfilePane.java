@@ -241,7 +241,7 @@ final class HomeProfilePane {
 
         // 3. Exact Fire TV Profile Settings button (228x32dp, 14sp, top=436dp, #1A1A1A focused / #C2C2C2 rest)
         manageBtn = new TextView(activity);
-        manageBtn.setText(isTamil ? "கணக்குகளை நிர்வகி" : "Manage accounts");
+        manageBtn.setText(activity.getString(R.string.manage_accounts));
         manageBtn.setTextColor(0xFFC2C2C2);
         manageBtn.setTextSize(14f);
         manageBtn.setTypeface(theme.fontRegular);
@@ -308,7 +308,7 @@ final class HomeProfilePane {
 
         View[] addParts = makeProfileSlot(
                 plusCircle,
-                isTamil ? "கணக்கைச் சேர்" : "Add Profile",
+                activity.getString(R.string.profile_add),
                 size,
                 null,
                 callbacks::onAddAccount,
@@ -460,43 +460,49 @@ final class HomeProfilePane {
         final float focusScale = 116f / HomeTheme.PROFILE_AVATAR_DP;
         final float labelShiftPx = theme.dp(11);
         final boolean[] groupLit = {false};
-        final java.util.function.Consumer<Boolean> setGroupVisual = lit -> {
-            if (groupLit[0] == lit) return;
-            groupLit[0] = lit;
-            long dur = motion ? (lit ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS) : 0L;
-            focusPlate.animate().cancel();
-            focusPlate.animate().alpha(lit ? 1f : 0f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
-            inner.animate().cancel();
-            inner.animate().scaleX(lit ? focusScale : 1f).scaleY(lit ? focusScale : 1f)
-                    .setDuration(dur).setInterpolator(HomeTheme.EASE).start();
-            tv.animate().cancel();
-            tv.animate().translationY(lit ? labelShiftPx : 0f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
-            tv.setMaxWidth(theme.dp(lit ? 108 : 100));
-            tv.setTypeface(lit ? theme.fontMedium : theme.fontRegular);
-            tv.setTextColor(lit ? HomeTheme.GRAY_50 : 0xFFC2C2C2);
-            if (pencil != null) {
-                pencil.animate().cancel();
-                if (lit) {
-                    pencil.setFocusable(true);
-                    pencil.setVisibility(View.VISIBLE);
-                    if (dur == 0L) pencil.setAlpha(1f);
-                    else pencil.animate().alpha(1f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
-                } else {
-                    pencil.setFocusable(false);
-                    if (dur == 0L) {
-                        pencil.setAlpha(0f);
-                        pencil.setVisibility(View.INVISIBLE);
+        final boolean[] avatarLit = {false};
+        final java.util.function.BiConsumer<Boolean, Boolean> setGroupVisual = (lit, ring) -> {
+            long dur = motion ? ((lit || ring) ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS) : 0L;
+            if (avatarLit[0] != ring) {
+                avatarLit[0] = ring;
+                focusPlate.animate().cancel();
+                focusPlate.animate().alpha(ring ? 1f : 0f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+                inner.animate().cancel();
+                inner.animate().scaleX(ring ? focusScale : 1f).scaleY(ring ? focusScale : 1f)
+                        .setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+                tv.animate().cancel();
+                tv.animate().translationY(ring ? labelShiftPx : 0f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+                tv.setMaxWidth(theme.dp(ring ? 108 : 100));
+                tv.setTypeface(ring ? theme.fontMedium : theme.fontRegular);
+                tv.setTextColor(ring ? HomeTheme.GRAY_50 : 0xFFC2C2C2);
+            }
+            if (groupLit[0] != lit) {
+                groupLit[0] = lit;
+                if (pencil != null) {
+                    pencil.animate().cancel();
+                    if (lit) {
+                        pencil.setFocusable(true);
+                        pencil.setVisibility(View.VISIBLE);
+                        if (dur == 0L) pencil.setAlpha(1f);
+                        else pencil.animate().alpha(1f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
                     } else {
-                        pencil.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE)
-                                .withEndAction(() -> {
-                                    if (!groupLit[0]) pencil.setVisibility(View.INVISIBLE);
-                                }).start();
+                        pencil.setFocusable(false);
+                        if (dur == 0L) {
+                            pencil.setAlpha(0f);
+                            pencil.setVisibility(View.INVISIBLE);
+                        } else {
+                            pencil.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE)
+                                    .withEndAction(() -> {
+                                        if (!groupLit[0]) pencil.setVisibility(View.INVISIBLE);
+                                    }).start();
+                        }
                     }
                 }
             }
         };
         hideAllVisuals.add(() -> {
             groupLit[0] = false;
+            avatarLit[0] = false;
             focusPlate.animate().cancel();
             focusPlate.setAlpha(0f);
             inner.animate().cancel();
@@ -517,11 +523,11 @@ final class HomeProfilePane {
         });
 
         if (profile != null && onEdit != null) {
-            lightGroupByProfileId.put(profile.id, () -> setGroupVisual.accept(true));
+            lightGroupByProfileId.put(profile.id, () -> setGroupVisual.accept(true, false));
         }
         col.setOnFocusChangeListener((v, f) -> {
             if (f) {
-                setGroupVisual.accept(true);
+                setGroupVisual.accept(true, true);
                 if (manageBtn != null) {
                     manageBtn.setNextFocusUpId(pencil != null ? pencil.getId() : col.getId());
                 }
@@ -530,7 +536,7 @@ final class HomeProfilePane {
                 slot.post(() -> {
                     if (isOverlayBlocked()) return;
                     if (!col.hasFocus() && (pencil == null || !pencil.hasFocus())) {
-                        setGroupVisual.accept(false);
+                        setGroupVisual.accept(false, false);
                     }
                 });
             }
@@ -542,14 +548,15 @@ final class HomeProfilePane {
                 pencil.setBackground(f ? pencilFocus : pencilRest);
                 pencilGlyph.setColorFilter(f ? 0xFF1A1A1A : 0xFFF0F0F0);
                 if (f) {
-                    setGroupVisual.accept(true);
+                    // Match stock Fire TV: hide avatar ring while the pencil edit button has focus.
+                    setGroupVisual.accept(true, false);
                     if (manageBtn != null) manageBtn.setNextFocusUpId(pencil.getId());
                     callbacks.onItemFocused();
                 } else {
                     slot.post(() -> {
                         if (isOverlayBlocked()) return;
                         if (!col.hasFocus() && !pencil.hasFocus()) {
-                            setGroupVisual.accept(false);
+                            setGroupVisual.accept(false, false);
                         }
                     });
                 }
