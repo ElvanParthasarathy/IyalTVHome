@@ -62,6 +62,7 @@ final class ProfilePicker extends FrameLayout {
     private int shape, color;
     private boolean firstRun;
     private boolean fromSettings;
+    private boolean directEdit;
     private boolean avatarEdited;
     private boolean returnFocusToIcon;
     private boolean returnFocusToAdd;
@@ -88,12 +89,18 @@ final class ProfilePicker extends FrameLayout {
     void setOnCancel(Runnable r) { this.onCancel = r; }
     void setOnSettingsReturn(Consumer<Profiles.Profile> r) { this.onSettingsReturn = r; }
 
-    private void useProfileBackdrop() {
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF3D3D3D, HomeTheme.BG_BASE});
+    private void useChooserBackdrop() {
+        // Stock Fire TV "Who's Watching Fire TV?" is solid flat #1A1A1A.
+        setBackgroundColor(HomeTheme.BG_BASE);
+    }
+
+    private void useEditorBackdrop() {
+        // Stock Fire TV edit backdrop is dark #1A1A1A with a restrained top-center radial highlight.
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF4C4C4C, HomeTheme.BG_BASE});
         bg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        bg.setGradientCenter(.35f, .3f);
-        bg.setGradientRadius(getResources().getDisplayMetrics().widthPixels * .7f);
+        bg.setGradientCenter(.5f, 0f);
+        bg.setGradientRadius(getResources().getDisplayMetrics().widthPixels * .5f);
         bg.setDither(true);
         setBackground(bg);
     }
@@ -112,7 +119,7 @@ final class ProfilePicker extends FrameLayout {
         super(context);
         this.listener = listener;
         this.d = context.getResources().getDisplayMetrics().density;
-        useProfileBackdrop();
+        useChooserBackdrop();
         setClickable(true);
         setFocusable(false);
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
@@ -142,6 +149,7 @@ final class ProfilePicker extends FrameLayout {
 
     void start(boolean atLaunch) {
         fromSettings = false;
+        directEdit = false;
         returnFocusToAdd = false;
         setAlpha(1f);
         if (Profiles.needsNameSetup(getContext())) {
@@ -157,8 +165,30 @@ final class ProfilePicker extends FrameLayout {
 
     void startEdit(Profiles.Profile p, boolean returnToSettings) {
         fromSettings = returnToSettings;
+        directEdit = true;
         setAlpha(1f);
         showEditor(p, false, 0);
+    }
+
+    void startWelcome(Profiles.Profile p) {
+        fromSettings = false;
+        directEdit = false;
+        busy = false;
+        setAlpha(1f);
+        useEditorBackdrop();
+        removeAllViews();
+        page = column();
+        page.setGravity(Gravity.CENTER);
+        previewHost = new FrameLayout(getContext());
+        int sz = (int) (104 * d);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(sz, sz);
+        plp.bottomMargin = (int) (28 * d);
+        addView(page, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(previewHost, plp);
+        page.post(() -> {
+            if (!isAttachedToWindow()) return;
+            finish(p, previewHost);
+        });
     }
 
     private void playEntrance() {
@@ -223,6 +253,7 @@ final class ProfilePicker extends FrameLayout {
     // ---- the list of people --------------------------------------------------------------------------------------------
 
     private void showChooser(int direction) {
+        useChooserBackdrop();
         removeAllViews();
         avatarFaces.clear();
         LinearLayout col = new LinearLayout(getContext());
@@ -339,6 +370,7 @@ final class ProfilePicker extends FrameLayout {
         if (busy) return;
         busy = true;
         hideKeyboard();
+        useEditorBackdrop();
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         final View stage = page;
         if (face == null) face = previewHost;
@@ -433,6 +465,7 @@ final class ProfilePicker extends FrameLayout {
     }
 
     private void showEditorForm(int direction) {
+        useEditorBackdrop();
         removeAllViews();
         shapeChoices.clear();
         swatchViews.clear();
@@ -583,6 +616,7 @@ final class ProfilePicker extends FrameLayout {
     // ---- avatar chooser ----------------------------------------------------------------------------------------------
 
     private void showAvatarChooser() {
+        useEditorBackdrop();
         removeAllViews();
         shapeChoices.clear();
         swatchViews.clear();
@@ -731,6 +765,8 @@ final class ProfilePicker extends FrameLayout {
             Profiles.setActive(getContext(), saved.id);
             busy = false;
             finish(saved, previewHost);
+        } else if (directEdit) {
+            listener.onChosen(saved);
         } else {
             busy = false;
             setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);

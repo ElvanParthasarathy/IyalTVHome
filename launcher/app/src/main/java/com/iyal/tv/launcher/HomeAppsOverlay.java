@@ -79,6 +79,8 @@ final class HomeAppsOverlay {
     private View focusedStripTile;
     private View focusedActionCard;
     private final Map<Integer, View> stripTilesByIdx = new HashMap<>();
+    private final Map<String, Integer> lastStripByKey = new HashMap<>();
+    private String currentShelfKey = "home";
     private final HomeSpring actionSpring;
     private final HomeScrollEngine stripScroller;
     private final HomeScrollEngine actionScroller;
@@ -584,6 +586,9 @@ final class HomeAppsOverlay {
     }
 
     void saveScroll() {
+        if (currentShelfKey != null && stripOrder != null && stripOrder.contains(lastStripIndex)) {
+            lastStripByKey.put(currentShelfKey, lastStripIndex);
+        }
         stripExpander.clearFocus(true);
         int stripPos = stripPosition();
         int restX = stripExpander.baseLeft(stripPos);
@@ -838,14 +843,18 @@ final class HomeAppsOverlay {
 
     // Use the same strip, spring, artwork mask and scroll engine for all app rows.
     void showApps(java.util.List<Integer> order, String heading) {
-        showStrip(order, heading, null);
+        showApps(order, heading, "home");
+    }
+
+    void showApps(java.util.List<Integer> order, String heading, String key) {
+        showStrip(order, heading, null, key);
     }
 
     void showContext(HomeContextRow.Shelf shelf) {
-        showStrip(shelf.order, shelf.heading, shelf);
+        showStrip(shelf.order, shelf.heading, shelf, shelf.owner);
     }
 
-    private void showStrip(java.util.List<Integer> order, String heading, HomeContextRow.Shelf shelf) {
+    private void showStrip(java.util.List<Integer> order, String heading, HomeContextRow.Shelf shelf, String key) {
         AppAdapter adapter = gridAdapter;
         if (adapter == null) return;
         int total = adapter.appCount();
@@ -855,20 +864,29 @@ final class HomeAppsOverlay {
             for (int i = start; i < total; i++) order.add(i);
         }
         rowHeader.setText(heading);
-        if (order.equals(stripOrder) && ((contextShelf == null && shelf == null)
-                || (shelf != null && shelf.hasSameCards(contextShelf)))) return;
+        if (java.util.Objects.equals(currentShelfKey, key) && order.equals(stripOrder)
+                && ((contextShelf == null && shelf == null)
+                    || (shelf != null && shelf.hasSameCards(contextShelf)))) return;
+        if (currentShelfKey != null && stripOrder != null && stripOrder.contains(lastStripIndex)) {
+            lastStripByKey.put(currentShelfKey, lastStripIndex);
+        }
+        currentShelfKey = key != null ? key : "home";
         contextShelf = shelf;
         boolean isContext = shelf != null;
         actionScroll.setVisibility(isContext ? View.GONE : View.VISIBLE);
         if (isContext) actionLeftPeekDim.setAlpha(0f);
-        boolean changed = stripOrder != null;
         stripOrder = new java.util.ArrayList<>(order);
         stripExpander.clear();
         stripRow.removeAllViews();
         stripTilesByIdx.clear();
         firstStripTile = null;
         focusedStripTile = null;
-        if (changed || !order.contains(lastStripIndex)) lastStripIndex = order.isEmpty() ? 0 : order.get(0);
+        Integer remembered = lastStripByKey.get(currentShelfKey);
+        if (remembered != null && order.contains(remembered)) {
+            lastStripIndex = remembered;
+        } else {
+            lastStripIndex = order.isEmpty() ? 0 : order.get(0);
+        }
         stripScroller.snapTo(0);
         int fullW = activity.getResources().getDisplayMetrics().widthPixels - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
@@ -912,7 +930,11 @@ final class HomeAppsOverlay {
             getMoreCard.setNextFocusUpId(firstStripTile.getId());
         }
 
-        if (!order.isEmpty()) updateMiniDetails(adapter, lastStripIndex, false);
+        if (!order.isEmpty()) {
+            int pos = stripPosition();
+            if (pos > 0) stripScroller.snapTo(stripExpander.baseLeft(pos));
+            updateMiniDetails(adapter, lastStripIndex, false);
+        }
     }
 
     boolean moveDown(View current) {
@@ -1089,6 +1111,7 @@ final class HomeAppsOverlay {
                 boolean wasActionsFocused = actionsFocused;
                 View prevStrip = focusedStripTile;
                 lastStripIndex = appIdx;
+                if (currentShelfKey != null) lastStripByKey.put(currentShelfKey, appIdx);
                 focusedActionCard = null;
                 focusedStripTile = v;
                 if (actionsFocused || actionSpring.target() > 0.5f) {

@@ -50,6 +50,7 @@ final class HomeSettingsPane {
     private final List<View> tiles = new ArrayList<>();
     private final int restOffset;
     private View firstTile;
+    private int lastFocusedIndex = -1;
 
     HomeSettingsPane(Activity activity, HomeTheme theme, Callbacks callbacks) {
         this.activity = activity;
@@ -79,6 +80,11 @@ final class HomeSettingsPane {
 
     ScrollView view() { return scroll; }
     View firstTile() { return firstTile; }
+    int focusedIndex() {
+        int idx = tiles.indexOf(rows.findFocus());
+        return idx >= 0 ? idx : lastFocusedIndex;
+    }
+    View tileAt(int index) { return (index >= 0 && index < tiles.size()) ? tiles.get(index) : null; }
     private View notificationTile;
     private View badge;
     View notifications() { return notificationTile; }
@@ -140,8 +146,12 @@ final class HomeSettingsPane {
                 row = makeRow(activity, gap);
                 rows.addView(row);
             }
+            final int tileIdx = i;
             View tile = makeTile(activity, theme, (int) items[i][0], (String) items[i][1],
-                    null, (Runnable) items[i][2], callbacks::onTileFocused);
+                    null, (Runnable) items[i][2], () -> {
+                        lastFocusedIndex = tileIdx;
+                        callbacks.onTileFocused();
+                    });
             tile.setId(View.generateViewId());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, tileH);
             if (col > 0) lp.setMarginStart(gap);
@@ -193,8 +203,8 @@ final class HomeSettingsPane {
                     : tiles.get(i - cols).getId();
             int downIdx = i + cols;
             int downId = downIdx < n ? tiles.get(downIdx).getId() : t.getId();
-            int leftId = col > 0 ? tiles.get(i - 1).getId() : t.getId();
-            int rightId = (col < cols - 1 && i + 1 < n) ? tiles.get(i + 1).getId() : t.getId();
+            int leftId = n > 1 ? tiles.get((i - 1 + n) % n).getId() : t.getId();
+            int rightId = n > 1 ? tiles.get((i + 1) % n).getId() : t.getId();
             t.setNextFocusUpId(upId);
             t.setNextFocusDownId(downId);
             t.setNextFocusLeftId(leftId);

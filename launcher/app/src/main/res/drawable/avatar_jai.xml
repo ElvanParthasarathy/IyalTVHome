@@ -1,6 +1,6 @@
 <!-- Traced Jai logo. Original supplied by the owner. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="256dp" android:height="256dp" android:viewportWidth="256" android:viewportHeight="256">
-    <group android:pivotX="128" android:pivotY="128" android:scaleX="0.68" android:scaleY="0.68">
+    <group android:pivotX="128" android:pivotY="128" android:scaleX="0.763" android:scaleY="0.763" android:translateX="-0.54" android:translateY="8.03">
         <path android:fillColor="#FFFFFFFF" android:pathData="M24.000,78.722 L86.113,119.634 L85.884,87.775 L85.655,78.722 Z"/>
         <path android:fillColor="#FFFFFFFF" android:pathData="M24.802,146.852 A30.484,30.426 0 1,0 85.770,146.852 A30.484,30.426 0 1,0 24.802,146.852 Z"/>
         <path android:fillColor="#FFFFFFFF" android:pathData="M139.747,79.180 L93.219,177.278 L184.326,177.278 Z"/>

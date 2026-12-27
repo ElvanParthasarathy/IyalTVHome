@@ -23,6 +23,8 @@ import android.widget.TextView;
 final class HomeHeroView {
     private final HomeTheme theme;
     private final FrameLayout root;
+    private final TextClock clock;
+    private final TextClock date;
     private final HomeTheme.SeamlessHeroDrawable backdrop;
     private ValueAnimator tint;
     private int currentColor = 0xFF343B47;
@@ -51,13 +53,13 @@ final class HomeHeroView {
         LinearLayout clockBox = new LinearLayout(activity);
         clockBox.setOrientation(LinearLayout.HORIZONTAL);
         clockBox.setGravity(Gravity.CENTER_VERTICAL);
-        TextClock clock = new TextClock(activity);
+        clock = new TextClock(activity);
         clock.setFormat12Hour("h:mm a");
         clock.setFormat24Hour("HH:mm");
         clock.setTextColor(0xE6FFFFFF);
         clock.setTextSize(19f);
         clock.setTypeface(theme.fontMedium);
-        TextClock date = new TextClock(activity);
+        date = new TextClock(activity);
         date.setFormat12Hour("  ·  EEE, d MMM");
         date.setFormat24Hour("  ·  EEE, d MMM");
         date.setTextColor(0xB3FFFFFF);
@@ -142,6 +144,18 @@ final class HomeHeroView {
         lastDotIndex = dotIndex;
         indicator.update(dotCount, dotIndex, false, animate);
         render(text, color, dir, animate, 12f, 16f, 220);
+    }
+
+    void syncLocale() {
+        // Re-applying after clearing forces TextClock (API 28) to rebuild its formatter with the new default Locale.
+        clock.setFormat12Hour(null);
+        clock.setFormat24Hour(null);
+        clock.setFormat12Hour("h:mm a");
+        clock.setFormat24Hour("HH:mm");
+        date.setFormat12Hour(null);
+        date.setFormat24Hour(null);
+        date.setFormat12Hour("  ·  EEE, d MMM");
+        date.setFormat24Hour("  ·  EEE, d MMM");
     }
 
     void rebuildDots(int count, int active) {

@@ -350,6 +350,16 @@ final class LauncherSettingsPanel extends LinearLayout {
         }
     }
 
+    void refreshLocale(CharSequence title, CharSequence hint) {
+        category.setText(title);
+        stickyHeader.setText(title.toString().toUpperCase(
+                getResources().getConfiguration().getLocales().get(0)));
+        pageHint = hint != null ? hint : "";
+        removeCallbacks(detailSwap);
+        pendingDetail = pageHint;
+        showDetail(pageHint, false);
+    }
+
     void updateDetail(View row) {
         if (row != selected) return;
         CharSequence body = resolveDetail(row);

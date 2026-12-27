@@ -647,34 +647,45 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             homeShell = new HomeShell(this, adapter, new HomeShell.Actions() {
                 @Override public void onSwitchProfile(Profiles.Profile profile) {
                     profileChosen = true;
-                    Profiles.markChosen(MainActivity.this);
-                    if (loadedProfileId != null && !loadedProfileId.equals(profile.id)) {
-                        rebuildForProfile(profile);
+                    boolean switching = loadedProfileId != null && !loadedProfileId.equals(profile.id);
+                    if (switching) {
+                        showProfileWelcome(profile);
                     } else {
                         Profiles.setActive(MainActivity.this, profile.id);
+                        Profiles.markChosen(MainActivity.this);
                         applyProfile();
+                        if (homeShell != null) homeShell.focusDefault();
                     }
                 }
+                @Override public void onEditProfile(Profiles.Profile profile) { openEditLocalProfile(profile); }
                 @Override public void onAddAccount() { openAddLocalProfile(); }
                 @Override public void onManageAccounts() {
                     panelOpener = getCurrentFocus();
+                    panelOpenerSettingsIndex = -1;
+                    panelOpenerManageBtn = true;
                     openSettingsSubpage(HomeShell.SUB_PROFILES);
                 }
                 @Override public void onNetwork() {
                     panelOpener = getCurrentFocus();
+                    panelOpenerSettingsIndex = homeShell != null ? homeShell.settingsFocusedIndex() : -1;
+                    panelOpenerManageBtn = false;
                     if (requestWifiNamePermission()) openNetworkPill();
                 }
                 @Override public HomeShell.NetworkState networkState() { return readHomeNetworkState(); }
                 @Override public void onAudioOutput() {
                     panelOpener = getCurrentFocus();
+                    panelOpenerSettingsIndex = homeShell != null ? homeShell.settingsFocusedIndex() : -1;
+                    panelOpenerManageBtn = false;
                     openSettingsSubpage(HomeShell.SUB_AUDIO);
                 }
                 @Override public boolean hasInputs() { return hasTvInputs(); }
-                @Override public void onInputs() { panelOpener = getCurrentFocus(); showInputs(); }
+                @Override public void onInputs() { panelOpener = getCurrentFocus(); panelOpenerSettingsIndex = -1; panelOpenerManageBtn = false; showInputs(); }
                 @Override public List<HomeInputsPane.InputEntry> listInputs() { return buildHomeInputEntries(); }
                 @Override public void onGetMoreApps() { openPlayStore(); }
                 @Override public void onSettingsSubpage(int page) {
                     panelOpener = getCurrentFocus();
+                    panelOpenerSettingsIndex = homeShell != null ? homeShell.settingsFocusedIndex() : -1;
+                    panelOpenerManageBtn = false;
                     openSettingsSubpage(page);
                 }
                 @Override public void onSystemAction(String settingsAction) {
@@ -3126,20 +3137,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Closed with Back (not because Home left, and not to open something else): the focus goes back to the button
             // that opened it, not to the apps.
             final View opener = panelOpener;
-            if (opener != null) {
-                root.post(() -> {
-                    if (isFinishing() || isDestroyed() || !homeResumed || openPopup != null || profilePicker != null
-                            || reopenSettingsRow >= 0) return;
-                    if (homeShell == null) openTopBar();
-                    opener.requestFocus();
-                });
-            } else if (homeShell != null) {
-                root.post(() -> {
-                    if (isFinishing() || isDestroyed() || !homeResumed || openPopup != null || profilePicker != null
-                            || reopenSettingsRow >= 0) return;
+            final int settingsIdx = panelOpenerSettingsIndex;
+            final boolean wasManageBtn = panelOpenerManageBtn;
+            root.post(() -> {
+                if (isFinishing() || isDestroyed() || !homeResumed || openPopup != null || profilePicker != null
+                        || reopenSettingsRow >= 0) return;
+                if (homeShell == null) openTopBar();
+                if (opener != null && opener.isAttachedToWindow() && opener.isFocusable()
+                        && opener.requestFocus()) {
+                    return;
+                }
+                if (homeShell != null && settingsIdx >= 0) {
+                    homeShell.focusSettingsTile(settingsIdx);
+                } else if (homeShell != null && wasManageBtn) {
+                    homeShell.focusProfileManage();
+                } else if (homeShell != null) {
                     homeShell.focusDefault();
-                });
-            }
+                }
+            });
         });
         openPopup = popup;
         return popup;
@@ -3147,6 +3162,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The top-bar button whose panel is open (Settings), or null when the panel was opened some other way. */
     private View panelOpener;
+    private int panelOpenerSettingsIndex = -1;
+    private boolean panelOpenerManageBtn;
 
     /**
      * Slides the side panel in from the right edge. The slide starts on the panel's first drawn frame: starting it
@@ -3370,6 +3387,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean activate = pressed[0];
             pressed[0] = false;
             if (activate) {
+                v.playSoundEffect(SoundEffectConstants.CLICK);
                 if (closes) closePopup(popup);
                 action.run();
             }
@@ -3634,6 +3652,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     }
                 } else if (focusProfileRow >= 0) {
                     at = Math.min(focusProfileRow, rows.getChildCount() - 1);
+                }
+            } else if (page == HomeShell.SUB_LANGUAGE) {
+                for (int i = 0; i < rows.getChildCount(); i++) {
+                    if (Boolean.TRUE.equals(rows.getChildAt(i).getTag(R.id.check))) {
+                        at = i;
+                        break;
+                    }
                 }
             }
             rows.getChildAt(at).requestFocus();
@@ -4090,6 +4115,39 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (r != null) r.run();
     }
 
+    private void showProfileWelcome(Profiles.Profile target) {
+        clearPendingPickerCleanup();
+        if (profilePicker != null || target == null) return;
+        Profiles.setActive(this, target.id);
+        Profiles.markChosen(this);
+        ViewGroup parent = (root.getParent() instanceof ViewGroup) ? (ViewGroup) root.getParent() : (ViewGroup) findViewById(android.R.id.content);
+        final ViewGroup host = parent != null ? parent : root;
+        final int focusability = root.getDescendantFocusability();
+        root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        profilePicker = new ProfilePicker(this, chosen -> {
+            final ProfilePicker picker = profilePicker;
+            root.setDescendantFocusability(focusability);
+            applyProfile();
+            if (loadedProfileId != null && !loadedProfileId.equals(chosen.id)) {
+                rebuildForProfile(chosen);
+            }
+            if (homeShell != null) homeShell.focusDefault();
+            long dur = animations && !reducedMotion ? 260L : 0L;
+            Runnable done = () -> {
+                host.removeView(picker);
+                if (profilePicker == picker) profilePicker = null;
+                root.post(() -> {
+                    if (homeShell != null) homeShell.focusDefault();
+                });
+            };
+            if (dur == 0L) done.run();
+            else picker.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE).withEndAction(done).start();
+        });
+        profilePicker.setMotionEnabled(animations && !reducedMotion);
+        host.addView(profilePicker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        profilePicker.startWelcome(target);
+    }
+
     private void showProfilePicker(boolean editor, Profiles.Profile target, boolean atLaunch, boolean returnToSettings) {
         clearPendingPickerCleanup();
         if (profilePicker != null) return;
@@ -4111,14 +4169,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // away directly onto Home (never flashing the profile pane underneath).
             final boolean switched = loadedProfileId != null && !loadedProfileId.equals(chosen.id);
             if (switched) rebuildForProfile(chosen);
-            final boolean restoreOpener = editor && !switched && profileOpener != null && profileOpener.isAttachedToWindow();
-            if (!restoreOpener && homeShell != null) homeShell.focusDefault();
+            final boolean returnToProfilePane = editor && target != null && !fromSettings;
+            final boolean restoreOpener = !returnToProfilePane && editor && !switched
+                    && profileOpener != null && profileOpener.isAttachedToWindow();
+            if (!returnToProfilePane && !restoreOpener && homeShell != null) homeShell.focusDefault();
             long dur = animations && !reducedMotion ? (switched ? 260L : 180L) : 0L;
             Runnable done = () -> {
                 host.removeView(picker);
                 if (profilePicker == picker) profilePicker = null;
                 root.post(() -> {
-                    if (restoreOpener) {
+                    if (returnToProfilePane && homeShell != null) {
+                        homeShell.focusProfileEdit(chosen.id);
+                    } else if (restoreOpener) {
                         profileOpener.requestFocus();
                     } else if (homeShell != null) {
                         homeShell.focusDefault();
@@ -4140,7 +4202,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 host.removeView(picker);
                 if (profilePicker == picker) profilePicker = null;
                 root.post(() -> {
-                    if (profileOpener != null && profileOpener.isAttachedToWindow()) {
+                    if (editor && target != null && !fromSettings && homeShell != null) {
+                        homeShell.focusProfileEdit(target.id);
+                    } else if (profileOpener != null && profileOpener.isAttachedToWindow() && profileOpener.isFocusable()) {
                         profileOpener.requestFocus();
                     } else if (homeShell != null) homeShell.focusDefault();
                     else focusTile(Math.min(Math.max(0, lastFocused), Math.max(0, adapter.appCount() - 1)));
@@ -4267,6 +4331,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         showProfilePicker(true, null, false, false);
     }
 
+    private void openEditLocalProfile(Profiles.Profile profile) {
+        showProfilePicker(true, profile, false, false);
+    }
+
     private static final int REQ_WIFI_NAME = 9102;
 
     private boolean pendingNetworkOpen;
@@ -4380,6 +4448,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     applyProfile();
                     rebuildForProfile(now);
                 }
+                pageReturnIndex = Math.max(0, Math.min(pageReturnIndex, Profiles.list(this).size() - 1));
                 backToList.run();
             }, false).getLayoutParams().height = h;
         }
@@ -4609,7 +4678,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean busy;
 
             void status(String text) {
-                if (row.getParent() == rows) setRowStatus(row, text);
+                if (row.getParent() == rows) {
+                    setRowStatus(row, text);
+                    ((LauncherSettingsPanel) panel).updateDetail(row);
+                }
             }
 
             @Override public void run() {
@@ -4639,9 +4711,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                             });
                         }
                     } catch (Exception failure) {
+                        String reason = failure.getMessage();
+                        if (reason == null || reason.trim().isEmpty()) {
+                            reason = failure.getClass().getSimpleName();
+                        }
+                        final String displayReason = reason;
                         runOnUiThread(() -> {
                             busy = false;
-                            status(getString(R.string.about_update_error, failure.getMessage()));
+                            status(getString(R.string.about_update_error, displayReason));
                         });
                     }
                 }, "launcher-update").start();
@@ -4736,19 +4813,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String[] codes = {"system", "ta", "en"};
         String[] labels = {getString(R.string.language_system_default), getString(R.string.language_tamil),
                 getString(R.string.language_english)};
+        boolean ta = "ta".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        String[] subs = {
+                ta ? "டிவி மொழியைப் பின்பற்று" : "Follow TV language",
+                ta ? "தமிழ் · இந்தியா" : "Tamil · India",
+                ta ? "ஆங்கிலம்" : "English"
+        };
+        String activeSummary = (ta ? "பட்டியல் & உரை\n" : "Menus & Text\n") + currentLanguageDisplay(current, labels);
         for (int i = 0; i < codes.length; i++) {
             final String code = codes[i];
             View row = addMenuRow(rows, popup, 0, labels[i], () -> {
                 if (code.equals(LocaleHelper.getLanguage(this))) return;
                 applyLanguage(code);
-                refreshLanguagePanel(panel);
+                refreshLanguagePanel(panel, popup);
             }, false);
             row.getLayoutParams().height = Math.round(64 * density);
+            setRowStatus(row, subs[i]);
+            row.setContentDescription(activeSummary);
             if (code.equals(current)) {
                 row.findViewById(R.id.check).setVisibility(View.VISIBLE);
                 row.setTag(R.id.check, Boolean.TRUE);
             }
         }
+    }
+
+    private static String currentLanguageDisplay(String code, String[] labels) {
+        if ("ta".equals(code)) return labels[1];
+        if ("en".equals(code)) return labels[2];
+        return labels[0];
     }
 
     /**
@@ -4787,18 +4879,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** The open language list in the new language: the title and the first row's name change, the ticks move. */
-    private void refreshLanguagePanel(View panel) {
-        ((TextView) panel.findViewById(R.id.panelTitle)).setText(R.string.language_label);
+    private void refreshLanguagePanel(View panel, PopupWindow popup) {
+        String title = getString(R.string.language_label);
+        if (popup instanceof SidePopup && ((SidePopup) popup).directTitle != null) {
+            ((SidePopup) popup).directTitle = title;
+        }
+        ((LauncherSettingsPanel) panel).refreshLocale(title, getString(R.string.language_hint));
         LinearLayout rows = panel.findViewById(R.id.rows);
         String current = LocaleHelper.getLanguage(this);
         String[] codes = {"system", "ta", "en"};
         String[] labels = {getString(R.string.language_system_default), getString(R.string.language_tamil),
                 getString(R.string.language_english)};
+        boolean ta = "ta".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        String[] subs = {
+                ta ? "டிவி மொழியைப் பின்பற்று" : "Follow TV language",
+                ta ? "தமிழ் · இந்தியா" : "Tamil · India",
+                ta ? "ஆங்கிலம்" : "English"
+        };
+        String activeSummary = (ta ? "பட்டியல் & உரை\n" : "Menus & Text\n") + currentLanguageDisplay(current, labels);
         for (int i = 0; i < codes.length && i < rows.getChildCount(); i++) {
             View row = rows.getChildAt(i);
             fitTv(row.findViewById(R.id.title), labels[i]);
+            setRowStatus(row, subs[i]);
+            row.setContentDescription(activeSummary);
             row.findViewById(R.id.check).setVisibility(codes[i].equals(current) ? View.VISIBLE : View.GONE);
             row.setTag(R.id.check, codes[i].equals(current) ? Boolean.TRUE : null);
+            if (row.hasFocus()) ((LauncherSettingsPanel) panel).updateDetail(row);
         }
     }
 

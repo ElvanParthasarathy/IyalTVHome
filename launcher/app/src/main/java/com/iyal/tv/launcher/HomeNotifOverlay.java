@@ -274,7 +274,9 @@ final class HomeNotifOverlay {
             v.setTranslationZ(f ? theme.dp(10) : 0);
             if (f) {
                 callbacks.onItemFocused();
-                clearBtn.setNextFocusDownId(v.getId());
+                if (clearBtn.getVisibility() == View.VISIBLE && v.getId() != View.NO_ID) {
+                    clearBtn.setNextFocusDownId(v.getId());
+                }
                 int i = listCol.indexOfChild(v);
                 int target = i * theme.dp(234);
                 int max = listCol.getChildCount() * theme.dp(234) - theme.dp(10)

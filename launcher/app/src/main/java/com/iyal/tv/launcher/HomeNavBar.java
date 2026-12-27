@@ -88,6 +88,9 @@ final class HomeNavBar {
     private ImageView wifiIcon;
     private FrameLayout btBtn;
     private final java.util.Map<View, String> quickLabels = new java.util.HashMap<>();
+    private final java.util.Map<View, View> quickBgCircles = new java.util.HashMap<>();
+    private final java.util.Map<View, ImageView> quickIconViews = new java.util.HashMap<>();
+    private View retainedTab;
     private String wifiLabel = "Wi-Fi";
     private FrameLayout moreAppsBtn;
     private View moreAppsPlate;
@@ -199,6 +202,16 @@ final class HomeNavBar {
         bar.addView(recentBtn);
         leftIcons.add(recentBtn);
 
+        // Share the absent Inputs slot across shortcuts, keeping both ends anchored.
+        if (inputsBtn == null) {
+            int extra = theme.dp(HomeTheme.DOCK_HEIGHT_DP + HomeTheme.NAV_ITEM_SPACING_DP);
+            for (int i = 0; i < leftIcons.size(); i++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftIcons.get(i).getLayoutParams();
+                lp.setMarginEnd(lp.getMarginEnd() + (i + 1) * extra / leftIcons.size() - i * extra / leftIcons.size());
+            }
+        }
+        bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
+
         pinnedRow = new LinearLayout(activity);
         pinnedRow.setOrientation(LinearLayout.HORIZONTAL);
         pinnedRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -214,9 +227,6 @@ final class HomeNavBar {
         settingsBtn = makeSettingsButton();
         settingsBtn.setId(View.generateViewId());
         bar.addView(settingsBtn);
-        bar.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            if (r - l != oldR - oldL) distributeDockGaps();
-        });
 
         navLabel = new TextView(activity);
         navLabel.setText(isTamil ? "முகப்பு" : "Home");
@@ -327,7 +337,7 @@ final class HomeNavBar {
             card.setClickable(true);
             card.setLongClickable(true);
             card.setOnFocusChangeListener((v, f) -> {
-                if (!f && v.isSelected()) return;
+                if (!f && retainedTab == v) return;
                 // Stock Fire TV AppTile: 72x40 -> 96x54dp (1.333x), lifted flat above More Apps / Settings.
                 v.animate().scaleX(f ? 4f / 3f : 1f).scaleY(f ? 4f / 3f : 1f)
                         .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
@@ -341,7 +351,7 @@ final class HomeNavBar {
                     updateHomeVisual(false, currentFloat);
                     fadeSpotlightOut();
                     callbacks.onPinnedFocused(idx, v);
-                } else if (!pinnedRow.hasFocus()) {
+                } else if (!pinnedRow.hasFocus() && !pinnedViews.contains(retainedTab)) {
                     pinnedRow.setTranslationZ(0f);
                 }
             });
@@ -356,32 +366,6 @@ final class HomeNavBar {
             pinnedRow.addView(card, lp);
             pinnedViews.add(card);
             if (i == 0) firstPinnedView = card;
-        }
-        distributeDockGaps();
-    }
-
-    /** Equal visible gaps across shortcuts, pinned apps and the two right controls. */
-    private void distributeDockGaps() {
-        int available = bar.getWidth() - bar.getPaddingLeft() - bar.getPaddingRight();
-        if (available <= 0) return;
-        List<View> items = new ArrayList<>(leftIcons);
-        items.addAll(pinnedViews);
-        items.add(moreAppsBtn);
-        items.add(settingsBtn);
-        int occupied = 0;
-        for (View item : items) occupied += item.getLayoutParams().width;
-        int gaps = items.size() - 1;
-        int free = Math.max(0, available - occupied);
-        for (int i = 0; i < items.size(); i++) {
-            View item = items.get(i);
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) item.getLayoutParams();
-            // Distribute pixel rounding so both end circles retain identical insets.
-            int gap = i == 0 ? 0 : i * free / gaps - (i - 1) * free / gaps;
-            if (lp.getMarginStart() != gap || lp.getMarginEnd() != 0) {
-                lp.setMarginStart(gap);
-                lp.setMarginEnd(0);
-                item.setLayoutParams(lp);
-            }
         }
     }
 
@@ -479,15 +463,73 @@ final class HomeNavBar {
     }
 
     void updateHomeVisual(boolean focused, float floatTarget) {
-        homeSelected = focused || (activeLabelTarget == homeBtn && floatTarget > 0.25f);
-        if (homeBtn != null) homeBtn.setTranslationZ(focused ? 16f * theme.d : 0f);
-        animateCircle(homeBgCircle, focused);
-        animateIconScale(homeIcon, focused, homeSelected);
-        homeIcon.setColorFilter(focused ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+        homeSelected = focused || retainedTab == homeBtn
+                || (activeLabelTarget == homeBtn && floatTarget > 0.25f);
+        boolean lit = focused || homeSelected;
+        if (homeBtn != null) homeBtn.setTranslationZ(lit ? 16f * theme.d : 0f);
+        animateCircle(homeBgCircle, lit);
+        animateIconScale(homeIcon, lit, homeSelected);
+        homeIcon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
         if (focused && floatTarget < 0.25f) {
             showLabelFor(homeBtn, isTamil() ? "முகப்பு" : "Home");
         } else if (!focused && activeLabelTarget == homeBtn) {
             hideLabelNow();
+        }
+    }
+
+    private boolean suppressFocusVisuals;
+
+    void setSuppressFocusVisuals(boolean suppress) {
+        this.suppressFocusVisuals = suppress;
+    }
+
+    void setRetainedTab(View tab) {
+        View prev = retainedTab;
+        if (prev == tab) return;
+        retainedTab = tab;
+        if (prev != null) {
+            prev.setSelected(false);
+            if (!prev.hasFocus()) refreshTabVisual(prev, false);
+        }
+        if (tab != null) {
+            refreshTabVisual(tab, tab.hasFocus());
+        }
+    }
+
+    private void refreshTabVisual(View v, boolean focused) {
+        boolean lit = focused || retainedTab == v;
+        if (v == homeBtn) {
+            updateHomeVisual(focused, currentFloat);
+        } else if (v == profileBtn) {
+            v.setTranslationZ(lit ? 16f * theme.d : 0f);
+            profileImg.animate().cancel();
+            profileImg.animate().scaleX(lit ? 1.0f : 40f / 48f).scaleY(lit ? 1.0f : 40f / 48f)
+                    .setStartDelay(lit ? DELAY_MS : 0L)
+                    .setDuration(lit ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
+                    .setInterpolator(lit ? HomeTheme.DECELERATE_1 : LINEAR).start();
+        } else if (v == inputsBtn) {
+            updateInputsVisual(focused);
+        } else if (v == moreAppsBtn) {
+            updateMoreAppsVisual(focused);
+        } else if (v == settingsBtn) {
+            updateSettingsVisual(focused);
+        } else if (quickBgCircles.containsKey(v)) {
+            View circle = quickBgCircles.get(v);
+            ImageView icon = quickIconViews.get(v);
+            v.setTranslationZ(lit ? 16f * theme.d : 0f);
+            animateCircle(circle, lit);
+            animateIconScale(icon, lit, false);
+            icon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+        } else if (pinnedViews.contains(v)) {
+            v.setSelected(retainedTab == v);
+            v.animate().cancel();
+            v.animate().scaleX(lit ? 4f / 3f : 1f).scaleY(lit ? 4f / 3f : 1f)
+                    .setDuration(lit ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setInterpolator(HomeTheme.EASE).start();
+            v.setTranslationZ(lit ? 2.5f * theme.d : 0f);
+            v.setElevation(0f);
+            if (lit) pinnedRow.setTranslationZ(20f * theme.d);
+            else if (!pinnedRow.hasFocus()) pinnedRow.setTranslationZ(0f);
         }
     }
 
@@ -497,6 +539,13 @@ final class HomeNavBar {
     }
 
     private void clearOtherSelections(View focused) {
+        if (suppressFocusVisuals) return;
+        if (retainedTab != null && retainedTab != focused) {
+            View prev = retainedTab;
+            retainedTab = null;
+            prev.setSelected(false);
+            refreshTabVisual(prev, false);
+        }
         if (focused != settingsBtn && settingsSelected) {
             settingsSelected = false;
             updateSettingsVisual(false);
@@ -711,12 +760,14 @@ final class HomeNavBar {
         wrap.addView(profileImg, new FrameLayout.LayoutParams(avSize, avSize, Gravity.CENTER));
 
         wrap.setOnFocusChangeListener((v, f) -> {
-            v.setTranslationZ(f ? 16f * theme.d : 0f);
+            if (f && suppressFocusVisuals) return;
+            boolean lit = f || retainedTab == v;
+            v.setTranslationZ(lit ? 16f * theme.d : 0f);
             profileImg.animate().cancel();
-            profileImg.animate().scaleX(f ? 1.0f : 40f / 48f).scaleY(f ? 1.0f : 40f / 48f)
-                    .setStartDelay(f ? DELAY_MS : 0L)
-                    .setDuration(f ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
-                    .setInterpolator(f ? HomeTheme.DECELERATE_1 : LINEAR).start();
+            profileImg.animate().scaleX(lit ? 1.0f : 40f / 48f).scaleY(lit ? 1.0f : 40f / 48f)
+                    .setStartDelay(lit ? DELAY_MS : 0L)
+                    .setDuration(lit ? ICON_FOCUS_DUR_MS : UNFOCUS_DUR_MS)
+                    .setInterpolator(lit ? HomeTheme.DECELERATE_1 : LINEAR).start();
             if (f) {
                 clearOtherSelections(v);
                 updateHomeVisual(false, currentFloat);
@@ -788,15 +839,18 @@ final class HomeNavBar {
         icon.setScaleY(SCALE_UNFOCUSED);
         wrap.addView(icon, new FrameLayout.LayoutParams(iSize, iSize, Gravity.CENTER));
         quickLabels.put(wrap, title);
+        quickBgCircles.put(wrap, bgCircle);
+        quickIconViews.put(wrap, icon);
 
         wrap.setOnFocusChangeListener((v, f) -> {
             if (v == inputsBtn) {
                 updateInputsVisual(f);
             } else {
-                v.setTranslationZ(f ? 16f * theme.d : 0f);
-                animateCircle(bgCircle, f);
-                animateIconScale(icon, f, false);
-                icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
+                boolean lit = f || retainedTab == v;
+                v.setTranslationZ(lit ? 16f * theme.d : 0f);
+                animateCircle(bgCircle, lit);
+                animateIconScale(icon, lit, false);
+                icon.setColorFilter(lit ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
             }
             if (f) {
                 clearOtherSelections(v);

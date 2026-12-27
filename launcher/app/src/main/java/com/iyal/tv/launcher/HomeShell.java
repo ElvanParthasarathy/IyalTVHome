@@ -46,6 +46,7 @@ final class HomeShell {
 
     interface Actions {
         void onSwitchProfile(Profiles.Profile profile);
+        void onEditProfile(Profiles.Profile profile);
         void onAddAccount();
         void onManageAccounts();
         void onNetwork();
@@ -85,6 +86,7 @@ final class HomeShell {
     private final Runnable updateShelf = this::showShelf;
 
     private boolean isTamil;
+    private boolean suppressingTabFocus;
     private Mode mode = Mode.HOME;
     private Mode pendingMode;
     private final Runnable pendingTabSwap = () -> {
@@ -124,13 +126,12 @@ final class HomeShell {
         profilePane = new HomeProfilePane(activity, theme, new HomeProfilePane.Callbacks() {
             @Override public void onProfileSelected(Profiles.Profile profile) {
                 actions.onSwitchProfile(profile);
-                refreshProfile();
-                setMode(Mode.HOME, true);
-                navBar.homeBtn().requestFocus();
             }
+            @Override public void onEditProfile(Profiles.Profile profile) { actions.onEditProfile(profile); }
             @Override public void onAddAccount() { actions.onAddAccount(); }
             @Override public void onManageAccounts() { actions.onManageAccounts(); }
             @Override public void onItemFocused() {
+                cancelTabSwap();
                 if (mode == Mode.PROFILE) {
                     spring.animateTo(1f);
                     navBar.fadeSpotlightOut();
@@ -154,6 +155,7 @@ final class HomeShell {
             @Override public void onSystemAction(String settingsAction) { actions.onSystemAction(settingsAction); }
             @Override public void onSettingsSubpage(int page) { actions.onSettingsSubpage(page); }
             @Override public void onTileFocused() {
+                cancelTabSwap();
                 if (mode == Mode.SETTINGS) {
                     spring.animateTo(1f);
                     navBar.fadeSpotlightOut();
@@ -170,6 +172,7 @@ final class HomeShell {
                 return actions.listInputs();
             }
             @Override public void onTileFocused() {
+                cancelTabSwap();
                 if (mode == Mode.INPUTS) {
                     spring.animateTo(1f);
                     navBar.fadeSpotlightOut();
@@ -218,9 +221,9 @@ final class HomeShell {
             @Override public void onNetwork() { actions.onNetwork(); }
             @Override public void onInputs() { actions.onInputs(); }
             @Override public void onTabFocused(String kind, String title, int color, int dotIndex, View btn) {
-                // Hiding a focused pane can give Android's first dock child temporary
+                // Hiding or rebuilding a focused pane can give Android's first dock child temporary
                 // focus. It must not schedule a Profile transition over the new pane.
-                if (mode == Mode.NOTIFICATIONS) return;
+                if (mode == Mode.NOTIFICATIONS || suppressingTabFocus) return;
                 if (lastDockFocus != null && lastDockFocus != btn) {
                     appsOverlay.resetActionScroll();
                 }
@@ -279,7 +282,7 @@ final class HomeShell {
                 });
             }
             @Override public void onPinnedFocused(int appIndex, View tile) {
-                if (mode == Mode.NOTIFICATIONS) return;
+                if (mode == Mode.NOTIFICATIONS || suppressingTabFocus) return;
                 if (lastDockFocus != null && lastDockFocus != tile) {
                     appsOverlay.resetActionScroll();
                 }
@@ -381,7 +384,7 @@ final class HomeShell {
 
     private void queueShelf() {
         ui.removeCallbacks(updateShelf);
-        if (mode == Mode.HOME) ui.postDelayed(updateShelf, 135);
+        if (mode == Mode.HOME) ui.postDelayed(updateShelf, 60);
     }
 
     private void showShelf() {
@@ -392,10 +395,11 @@ final class HomeShell {
         boolean recent = tab == navBar.recentBtn();
         java.util.List<Integer> order = recent || tab == navBar.homeBtn() ? contextRow.order(recent) : null;
         if (more || (order != null && !order.isEmpty())) {
+            String key = more ? "more" : recent ? "recent" : "home";
             String title = more ? (isTamil ? "உங்கள் செயலிகள் & அலைவரிசைகள்" : "Your apps & channels")
                     : recent ? (isTamil ? "சமீபத்தில் திறந்தவை" : "Recently opened")
                     : (isTamil ? "உங்கள் செயலிகள்" : "Your apps");
-            appsOverlay.showApps(order, title);
+            appsOverlay.showApps(order, title, key);
         } else {
             appsOverlay.showContext(contextRow.build(navBar, tab, isTamil));
         }
@@ -591,7 +595,7 @@ final class HomeShell {
         if (mode == Mode.PROFILE && !optionsDrawer.isOpen()
                 && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
             View curProf = activity.getCurrentFocus();
-            if (profilePane.isManageBtn(curProf)) return true;
+            if (profilePane.isManageBtn(curProf) || profilePane.isEditBtn(curProf)) return true;
             if (code == KeyEvent.KEYCODE_DPAD_LEFT && curProf == profilePane.firstAvatar()) return true;
         }
 
@@ -660,8 +664,11 @@ final class HomeShell {
                 exitNotifications();
                 return true;
             }
+            Mode prevMode = mode;
             setMode(Mode.HOME, true);
-            navBar.homeBtn().requestFocus();
+            if (prevMode == Mode.SETTINGS) navBar.settingsBtn().requestFocus();
+            else if (prevMode == Mode.INPUTS && navBar.inputsBtn() != null) navBar.inputsBtn().requestFocus();
+            else navBar.homeBtn().requestFocus();
             return true;
         }
         if (mode == Mode.PROFILE) {
@@ -678,7 +685,20 @@ final class HomeShell {
     }
 
     void syncLocale() {
+        suppressingTabFocus = true;
+        navBar.setSuppressFocusVisuals(true);
+        try {
+            syncLocaleInner();
+        } finally {
+            navBar.setSuppressFocusVisuals(false);
+            suppressingTabFocus = false;
+        }
+    }
+
+    private void syncLocaleInner() {
+        int settingsFocus = settingsPane.focusedIndex();
         isTamil = isTamilLocale();
+        hero.syncLocale();
         navBar.syncLocale(isTamil);
         appsOverlay.syncLocale(isTamil);
         appsOverlay.saveScroll();
@@ -692,6 +712,12 @@ final class HomeShell {
         else inputsPane.syncLocale(isTamil);
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                 null, appsOverlay.firstStripTile());
+        if (mode == Mode.SETTINGS && settingsFocus >= 0) {
+            View tile = settingsPane.tileAt(settingsFocus);
+            if (tile != null) tile.requestFocus();
+            navBar.setSettingsSelected(true);
+            navBar.setRetainedTab(navBar.settingsBtn());
+        }
         if (mode == Mode.PROFILE) profilePane.rebuild(navBar.profileBtn(), isTamil);
         if (hero.hasSection()) {
             String title;
@@ -723,11 +749,58 @@ final class HomeShell {
         profilePane.setMotionEnabled(enabled);
     }
 
+    int settingsFocusedIndex() {
+        return settingsPane.focusedIndex();
+    }
+
+    void focusSettingsTile(int index) {
+        cancelTabSwap();
+        suppressingTabFocus = true;
+        try {
+            setMode(Mode.SETTINGS, true);
+            View tile = settingsPane.tileAt(index);
+            if (tile == null) tile = settingsPane.firstTile();
+            if (tile != null) tile.requestFocus();
+        } finally {
+            suppressingTabFocus = false;
+        }
+    }
+
+    void focusProfileManage() {
+        cancelTabSwap();
+        suppressingTabFocus = true;
+        try {
+            setMode(Mode.PROFILE, true);
+            View btn = profilePane.manageBtn();
+            if (btn != null) {
+                btn.setFocusable(true);
+                btn.setVisibility(View.VISIBLE);
+                btn.setAlpha(1f);
+                btn.requestFocus();
+            } else if (profilePane.firstAvatar() != null) {
+                profilePane.firstAvatar().requestFocus();
+            }
+        } finally {
+            suppressingTabFocus = false;
+        }
+    }
+
+    void focusProfileEdit(String profileId) {
+        if (mode == Mode.PROFILE) {
+            profilePane.focusProfileEdit(profileId);
+        }
+    }
+
     void refreshProfile() {
         navBar.refreshProfile();
         if (mode == Mode.PROFILE && !profilePane.hasCurrentProfiles(isTamil)) {
-            profilePane.rebuild(navBar.profileBtn(), isTamil);
-            profilePane.applyFloat(spring.target());
+            suppressingTabFocus = true;
+            try {
+                profilePane.rebuild(navBar.profileBtn(), isTamil);
+                profilePane.applyFloat(spring.target());
+            } finally {
+                suppressingTabFocus = false;
+            }
         }
     }
 
@@ -846,6 +919,16 @@ final class HomeShell {
             if (pendingMode != null) scheduleMode(next);
             return;
         }
+        boolean wasSuppressed = suppressingTabFocus;
+        suppressingTabFocus = true;
+        try {
+            setModeInner(next, animate);
+        } finally {
+            suppressingTabFocus = wasSuppressed;
+        }
+    }
+
+    private void setModeInner(Mode next, boolean animate) {
         cancelTabSwap();
         Mode prev = this.mode;
         this.mode = next;
@@ -878,6 +961,7 @@ final class HomeShell {
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
             navBar.setSettingsSelected(false);
+            navBar.setRetainedTab(null);
             hero.view().setVisibility(View.VISIBLE);
             profilePane.setActive(false);
             settingsPane.setActive(false);
@@ -925,6 +1009,7 @@ final class HomeShell {
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
             navBar.setSettingsSelected(false);
+            navBar.setRetainedTab(navBar.profileBtn());
             hero.view().setVisibility(View.VISIBLE);
             profilePane.setActive(true);
             settingsPane.setActive(false);
@@ -956,6 +1041,7 @@ final class HomeShell {
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
             navBar.setSettingsSelected(true);
+            navBar.setRetainedTab(navBar.settingsBtn());
             hero.view().setVisibility(View.VISIBLE);
             profilePane.setActive(false);
             settingsPane.setActive(true);
@@ -982,6 +1068,7 @@ final class HomeShell {
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
             navBar.setSettingsSelected(false);
+            navBar.setRetainedTab(navBar.inputsBtn());
             hero.view().setVisibility(View.VISIBLE);
             profilePane.setActive(false);
             settingsPane.setActive(false);
@@ -1035,6 +1122,7 @@ final class HomeShell {
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(!appsFromHome);
             navBar.setSettingsSelected(false);
+            navBar.setRetainedTab(appsFromHome ? lastDockFocus : navBar.moreAppsBtn());
             navBar.updateHomeVisual(false, 1f);
             profilePane.setActive(false);
             settingsPane.setActive(false);
