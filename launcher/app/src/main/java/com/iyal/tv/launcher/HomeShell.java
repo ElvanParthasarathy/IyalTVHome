@@ -378,7 +378,16 @@ final class HomeShell {
         searchOverlay.setActive(false);
         notifOverlay.setActive(false);
 
-        TvNotificationService.setListener(this::updateStatusUi);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            final TvNotificationService.Listener listener = HomeShell.this::updateStatusUi;
+            @Override public void onViewAttachedToWindow(View v) {
+                TvNotificationService.setListener(listener);
+                updateStatusUi();
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                TvNotificationService.clearListener(listener);
+            }
+        });
         refreshStatus();
 
         // 8. Synchronized spring driver
@@ -650,13 +659,13 @@ final class HomeShell {
         if (mode == Mode.SETTINGS || mode == Mode.INPUTS || mode == Mode.SEARCH || mode == Mode.NOTIFICATIONS) {
             if (mode == Mode.SEARCH) {
                 searchOverlay.hideKeyboard();
-                if (navBar.searchBtn() != null) {
+                if (navBar.searchBtn() != null && !navBar.searchBtn().hasFocus()) {
                     navBar.searchBtn().requestFocus();
                     spring.animateTo(0f);
                     return true;
                 }
             }
-            if (mode == Mode.NOTIFICATIONS && navBar.notifBtn() != null) {
+            if (mode == Mode.NOTIFICATIONS && navBar.notifBtn() != null && !navBar.notifBtn().hasFocus()) {
                 navBar.notifBtn().requestFocus();
                 spring.animateTo(0f);
                 return true;
@@ -732,7 +741,7 @@ final class HomeShell {
     private void updateStatusUi() {
         navBar.refreshNetwork(actions.networkState());
         navBar.setNotifCount(notifOverlay.realCount());
-        notifOverlay.rebuild();
+        if (mode == Mode.NOTIFICATIONS) notifOverlay.rebuild();
     }
 
     void refreshApps() {
@@ -808,6 +817,10 @@ final class HomeShell {
                 inputsPane.view().animate().cancel();
                 inputsPane.view().setVisibility(View.VISIBLE);
                 inputsPane.view().setAlpha(1f);
+            } else if (next == Mode.SEARCH || next == Mode.NOTIFICATIONS) {
+                View pane = next == Mode.SEARCH ? searchOverlay.view() : notifOverlay.view();
+                pane.animate().cancel();
+                pane.setAlpha(1f);
             }
             return;
         }
@@ -817,6 +830,8 @@ final class HomeShell {
         if (mode == Mode.PROFILE) profilePane.view().animate().alpha(0f).setDuration(90).start();
         if (mode == Mode.SETTINGS) settingsPane.view().animate().alpha(0f).setDuration(90).start();
         if (mode == Mode.INPUTS) inputsPane.view().animate().alpha(0f).setDuration(90).start();
+        if (mode == Mode.SEARCH) searchOverlay.view().animate().alpha(0f).setDuration(90).start();
+        if (mode == Mode.NOTIFICATIONS) notifOverlay.view().animate().alpha(0f).setDuration(90).start();
         pendingMode = next;
         ui.postDelayed(pendingTabSwap, 180);
     }

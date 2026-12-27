@@ -780,7 +780,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onNewIntent(intent);
         if (openInputsIfAsked(intent)) return;
         if (openSettingsIfAsked(intent)) return;
-        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenLeft = false; panelOpener = null; }   // Home: no panel
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenRemapPage = false; reopenLeft = false; panelOpener = null; }   // Home: no panel
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
         grid.scrollToPosition(0);
         lastFocused = 0;
@@ -3516,6 +3516,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Opens one of Iyal TV Home's real Settings sub-pages directly from a Fire TV Settings card. */
     private void openSettingsSubpage(int page) {
+        openSettingsSubpage(page, false);
+    }
+
+    private void openSettingsSubpage(int page, boolean returningFromPairing) {
         String title;
         switch (page) {
             case HomeShell.SUB_AUDIO:
@@ -3549,7 +3553,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ((SidePopup) popup).directTitle = title;
         slideIn(popup, panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
-        if (rows.getChildCount() > 0) rows.getChildAt(0).requestFocus();
+        if (rows.getChildCount() > 0) {
+            rows.getChildAt(returningFromPairing ? rows.getChildCount() - 1 : 0).requestFocus();
+        }
     }
 
     /** Where the Profiles row is in the Settings list, for coming back to it from the profile editor. */
@@ -3557,6 +3563,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The Bluetooth pairing screen is in front: Back reopens the Sound output page, not the Settings list. */
     private boolean reopenAudioPage;
+    private boolean reopenRemapPage;
 
     /**
      * Back from a Settings screen: the panel that opened it comes back, sliding in again, on the same row. Only once Home
@@ -3590,12 +3597,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (reopenSettingsRow < 0 || !reopenLeft || !homeResumed || (reopenNeedsFocus && !hasWindowFocus()) || openPopup != null || isFinishing() || isDestroyed()) return;
         final int row = reopenSettingsRow;
         final boolean audioPage = reopenAudioPage;
+        final boolean remapPage = reopenRemapPage;
+        reopenRemapPage = false;
         reopenSettingsRow = -1;
         reopenAudioPage = false;
         reopenDelayMs = 0;
         reopenNeedsFocus = false;
         reopenLeft = false;
-        showSettingsPanel(row, audioPage);
+        if (homeShell != null && audioPage) {
+            openSettingsSubpage(HomeShell.SUB_AUDIO, true);
+        } else if (homeShell != null && remapPage) {
+            openSettingsSubpage(HomeShell.SUB_REMAP);
+        } else {
+            showSettingsPanel(row, audioPage);
+        }
     }
 
     /**
@@ -3725,6 +3740,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
                 // No way to switch it on from here: the TV's Accessibility screen, and back to the Settings list.
                 reopenSettingsRow = Math.max(0, remapSettingsIndex);
+                reopenRemapPage = ((SidePopup) popup).directTitle != null;
                 reopenAudioPage = false;
                 reopenDelayMs = 0;
                 reopenNeedsFocus = false;
@@ -4010,7 +4026,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (profilePicker == picker) profilePicker = null;
                 if (fromSettings) {
                     root.post(() -> {
-                        if (!isFinishing() && !isDestroyed() && openPopup == null) showSettingsPanel(profilesRowIndex, false, true);
+                        if (!isFinishing() && !isDestroyed() && openPopup == null) {
+                            if (homeShell != null) openSettingsSubpage(HomeShell.SUB_PROFILES);
+                            else showSettingsPanel(profilesRowIndex, false, true);
+                        }
                     });
                     return;
                 }

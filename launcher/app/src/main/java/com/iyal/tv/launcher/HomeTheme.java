@@ -68,11 +68,11 @@ final class HomeTheme {
     static final int YAG_GAP_DP = 10;
     static final float PINNED_RADIUS_DP = 8.0f;
     static final float CARD_RADIUS_DP = 8.0f;
-    static final float BEVEL_OUTER_RADIUS_DP = 10.5f;
-    static final float SETTINGS_CARD_RADIUS_DP = 2.0f;
-    static final float SETTINGS_BEVEL_RADIUS_DP = 4.0f;
+    static final float BEVEL_OUTER_RADIUS_DP = CARD_RADIUS_DP + 1.5f;
+    static final float SETTINGS_CARD_RADIUS_DP = CARD_RADIUS_DP;
+    static final float SETTINGS_BEVEL_RADIUS_DP = BEVEL_OUTER_RADIUS_DP;
     static final float EXPANDING_BEVEL_OUTER_RADIUS_DP = 13.0f;
-    static final int HERO_DOTS_Y_DP = 218;
+    static final int HERO_DOTS_Y_DP = 235;
     static final int PROFILE_AVATAR_DP = 104;
     static final int PROFILE_PLATE_DP = 124;
     static final int PROFILE_TILE_W_DP = 126;
@@ -184,7 +184,6 @@ final class HomeTheme {
 
     /** Full-screen dithered cinema hero panel ending cleanly flush at fadeEndY (the navbar spotlight seam). */
     static final class SeamlessHeroDrawable extends Drawable {
-        private final int brand;
         private final int bg;
         private final float fadeEndY;
         private final Paint paint = new Paint(Paint.DITHER_FLAG);
@@ -195,11 +194,17 @@ final class HomeTheme {
         private Shader bottomFade;
 
         SeamlessHeroDrawable(int brand, int bg, float fadeEndY, BitmapShader grain) {
-            this.brand = brand & 0x00FFFFFF;
+            setTintColor(brand);
             this.bg = bg;
             this.fadeEndY = fadeEndY;
             panelPaint.setColor(0xFF1A1B1E);
             grainPaint.setShader(grain);
+        }
+
+        void setTintColor(int color) {
+            paint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    color | 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN));
+            invalidateSelf();
         }
 
         @Override
@@ -209,7 +214,7 @@ final class HomeTheme {
             if (w <= 0 || h <= 0) return;
             radial = new RadialGradient(
                     w * 0.72f, fadeEndY * 0.35f, w * 0.75f,
-                    new int[]{(0x94 << 24) | brand, (0x4D << 24) | brand, (0x00 << 24) | brand},
+                    new int[]{0x94FFFFFF, 0x4DFFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.55f, 1f},
                     Shader.TileMode.CLAMP);
             // Keep the hero backdrop visibly alive all the way down to fadeEndY so it meets

@@ -32,7 +32,7 @@ final class HomeNotifOverlay {
     private final HomeTheme theme;
     private final Callbacks callbacks;
     private final FrameLayout root;
-    private final ScrollView scroll;
+    private final HomePaneScroll scroll;
     private final LinearLayout listCol;
     private final TextView countLabel;
     private final TextView clearBtn;
@@ -74,13 +74,12 @@ final class HomeNotifOverlay {
 
         clearBtn = makePillButton(isTamil ? "அனைத்தும் அழி" : "Clear all", () -> {
             TvNotificationService.dismissAll();
-            rebuild();
         });
         header.addView(clearBtn);
         shell.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        scroll = new ScrollView(activity);
+        scroll = new HomePaneScroll(activity, theme);
         scroll.setFocusable(false);
         scroll.setFocusableInTouchMode(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -104,7 +103,7 @@ final class HomeNotifOverlay {
     }
 
     boolean isTopItem(View v) {
-        return topRowItems.contains(v) || v == clearBtn;
+        return v == clearBtn || (clearBtn.getVisibility() != View.VISIBLE && topRowItems.contains(v));
     }
 
     void setActive(boolean active) {
@@ -115,7 +114,7 @@ final class HomeNotifOverlay {
 
     void applyFloat(float progress) {
         root.setTranslationY((1f - progress) * restOffset);
-        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.scrollTo(0, 0);
+        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.resetScroll();
     }
 
     void syncLocale(boolean isTamil) {
@@ -125,6 +124,17 @@ final class HomeNotifOverlay {
     }
 
     void rebuild() {
+        View focused = root.findFocus();
+        Object key = focused == null ? null : focused.getTag();
+        int index = focused == null ? 0 : Math.max(0, listCol.indexOfChild(focused));
+        populate();
+        if (focused == null || focused.hasFocus() || firstFocusable == null) return;
+        View replacement = key == null ? null : listCol.findViewWithTag(key);
+        if (replacement == null) replacement = listCol.getChildAt(Math.min(index, listCol.getChildCount() - 1));
+        if (replacement != null) replacement.requestFocus();
+    }
+
+    private void populate() {
         listCol.removeAllViews();
         topRowItems.clear();
         firstFocusable = null;
@@ -165,7 +175,18 @@ final class HomeNotifOverlay {
 
         if (items.isEmpty()) {
             TextView empty = new TextView(activity);
-            empty.setText(isTamil ? "செயலில் Android அறிவிப்புகள் இல்லை" : "No active Android notifications");
+            boolean connected = TvNotificationService.isConnected();
+            empty.setText(connected
+                    ? (isTamil ? "செயலில் அறிவிப்புகள் இல்லை" : "No active notifications")
+                    : (isTamil ? "மீண்டும் இணைக்கத் தேர்ந்தெடுக்கவும்" : "Select to reconnect notifications"));
+            empty.setFocusable(true);
+            if (!connected) empty.setOnClickListener(v -> TvNotificationService.refreshNow(activity));
+            empty.setOnFocusChangeListener((v, f) -> {
+                empty.setTextColor(f ? HomeTheme.GRAY_50 : 0x99DADADA);
+                if (f) callbacks.onItemFocused();
+            });
+            firstFocusable = empty;
+            topRowItems.add(empty);
             empty.setTextColor(0x99DADADA);
             empty.setTextSize(15f);
             empty.setTypeface(theme.fontRegular);
@@ -182,6 +203,14 @@ final class HomeNotifOverlay {
             String meta = item.appName + " · " + ago + (item.clearable ? "" : " · System");
             addCard(item.title, item.body, meta, item.isErrorOrAlert,
                     () -> TvNotificationService.openItem(activity, item), i == 0);
+            View card = listCol.getChildAt(i);
+            card.setTag(item.key);
+            if (i == 0 && hasClearable) {
+                clearBtn.setId(View.generateViewId());
+                card.setId(View.generateViewId());
+                card.setNextFocusUpId(clearBtn.getId());
+                clearBtn.setNextFocusDownId(card.getId());
+            }
         }
     }
 

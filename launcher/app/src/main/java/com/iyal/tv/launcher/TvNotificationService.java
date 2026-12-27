@@ -65,6 +65,10 @@ public final class TvNotificationService extends NotificationListenerService {
         activeListener = listener;
     }
 
+    static void clearListener(Listener listener) {
+        if (activeListener == listener) activeListener = null;
+    }
+
     static boolean isConnected() {
         return instanceRef.get() != null;
     }
@@ -110,32 +114,16 @@ public final class TvNotificationService extends NotificationListenerService {
 
     static void dismissAll() {
         TvNotificationService svc = instanceRef.get();
-        if (svc != null) {
-            try {
-                svc.cancelAllNotifications();
-            } catch (Exception ignored) {
-            }
+        if (svc == null) return;
+        List<String> keys = new ArrayList<>();
+        for (Item item : snapshot()) if (item.clearable) keys.add(item.key);
+        if (keys.isEmpty()) return;
+        try {
+            svc.cancelNotifications(keys.toArray(new String[0]));
+        } catch (RuntimeException ignored) {
+            svc.rebuildFromActive();
         }
-        synchronized (ITEMS) {
-            ITEMS.clear();
-        }
-        notifyUi();
-    }
-
-    static void dismissOne(String key) {
-        TvNotificationService svc = instanceRef.get();
-        if (svc != null && key != null) {
-            try {
-                svc.cancelNotification(key);
-            } catch (Exception ignored) {
-            }
-        }
-        synchronized (ITEMS) {
-            for (int i = ITEMS.size() - 1; i >= 0; i--) {
-                if (key != null && key.equals(ITEMS.get(i).key)) ITEMS.remove(i);
-            }
-        }
-        notifyUi();
+        // Only system removal callbacks change the list. Preserve ongoing and filtered entries.
     }
 
     static void openItem(Context ctx, Item item) {
@@ -177,7 +165,9 @@ public final class TvNotificationService extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
-        if (instanceRef.get() == this) instanceRef = new WeakReference<>(null);
+        if (instanceRef.get() != this) return;
+        instanceRef = new WeakReference<>(null);
+        synchronized (ITEMS) { ITEMS.clear(); }
         notifyUi();
     }
 

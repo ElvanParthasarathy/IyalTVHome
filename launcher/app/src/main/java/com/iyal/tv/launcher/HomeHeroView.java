@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -24,8 +23,9 @@ import android.widget.TextView;
 final class HomeHeroView {
     private final HomeTheme theme;
     private final FrameLayout root;
-    private final View gradA;
-    private final View gradB;
+    private final HomeTheme.SeamlessHeroDrawable backdrop;
+    private ValueAnimator tint;
+    private int currentColor = 0xFF343B47;
     private final TextView title;
     private final CarouselIndicatorView indicator;
     private final int fadeEndY;
@@ -44,11 +44,9 @@ final class HomeHeroView {
         root = new FrameLayout(activity);
         root.setClipChildren(false);
 
-        gradA = new View(activity);
-        gradB = new View(activity);
-        gradB.setAlpha(0f);
-        root.addView(gradA, HomeTheme.matchParent());
-        root.addView(gradB, HomeTheme.matchParent());
+        backdrop = new HomeTheme.SeamlessHeroDrawable(currentColor, HomeTheme.BG_BASE, fadeEndY, theme.noiseShader);
+        root.setBackground(backdrop);
+
 
         LinearLayout clockBox = new LinearLayout(activity);
         clockBox.setOrientation(LinearLayout.HORIZONTAL);
@@ -91,8 +89,7 @@ final class HomeHeroView {
         indicator = new CarouselIndicatorView(activity, theme.d);
         FrameLayout.LayoutParams hdLp = new FrameLayout.LayoutParams(
                 theme.dp(96), theme.dp(12), Gravity.TOP | Gravity.START);
-        // Align leftmost visible dot (centerX=35, w=7 -> left=31.5 units = 15.75dp) flush with title sidePad
-        hdLp.setMarginStart(sidePad - Math.round(15.75f * theme.d));
+        hdLp.setMarginStart(sidePad);
         hdLp.topMargin = theme.dp(HomeTheme.HERO_DOTS_Y_DP);
         root.addView(indicator, hdLp);
     }
@@ -134,7 +131,7 @@ final class HomeHeroView {
         } else if (dotCount > 0) {
             indicator.setCount(dotCount);
         }
-        render(label, color, dir, animate, 16f, 20f, 260, 32f, 22f, 400);
+        render(label, color, dir, animate, 16f, 20f, 260);
     }
 
     void showSection(String text, int color, int dotCount, int dotIndex, boolean animate) {
@@ -144,7 +141,7 @@ final class HomeHeroView {
         lastAppIndex = -1;
         lastDotIndex = dotIndex;
         indicator.update(dotCount, dotIndex, false, animate);
-        render(text, color, dir, animate, 12f, 16f, 220, 22f, 16f, 400);
+        render(text, color, dir, animate, 12f, 16f, 220);
     }
 
     void rebuildDots(int count, int active) {
@@ -153,8 +150,7 @@ final class HomeHeroView {
     }
 
     private void render(String text, int color, float dir, boolean animate,
-                        float titleOutDp, float titleInDp, long titleInMs,
-                        float gradInDp, float gradOutDp, long gradMs) {
+                        float titleOutDp, float titleInDp, long titleInMs) {
         indicator.animate().cancel();
         indicator.setAlpha(1f);
 
@@ -171,41 +167,32 @@ final class HomeHeroView {
             title.setTranslationX(0f);
         }
 
-        Drawable grad = new HomeTheme.SeamlessHeroDrawable(color, HomeTheme.BG_BASE, fadeEndY, theme.noiseShader);
-        gradA.animate().cancel();
-        gradB.animate().cancel();
-        if (!animate) {
-            gradA.setBackground(grad);
-            gradA.setAlpha(1f);
-            gradA.setTranslationX(0f);
-            gradB.setAlpha(0f);
+        // Interpolate the existing tint in place. Interruptions start at the displayed color.
+        if (tint != null) tint.cancel();
+        int target = color | 0xFF000000;
+        if (!animate || currentColor == target) {
+            backdrop.setTintColor(currentColor = target);
             return;
         }
-        // Rapid reversals should replace the fainter layer, never the visible backdrop.
-        View incoming = gradA.getAlpha() < gradB.getAlpha() ? gradA : gradB;
-        View outgoing = incoming == gradA ? gradB : gradA;
-        incoming.setBackground(grad);
-        incoming.setTranslationX(dir * theme.dp(gradInDp));
-        incoming.animate().alpha(1f).translationX(0f).setDuration(gradMs).setInterpolator(HomeTheme.DECELERATE_1).start();
-        outgoing.animate().alpha(0f).translationX(-dir * theme.dp(gradOutDp)).setDuration(gradMs).setInterpolator(HomeTheme.DECELERATE_1).start();
+        tint = ValueAnimator.ofArgb(currentColor, target);
+        tint.setDuration(400);
+        tint.setInterpolator(HomeTheme.EASE);
+        tint.addUpdateListener(a -> backdrop.setTintColor(currentColor = (int) a.getAnimatedValue()));
+        tint.start();
     }
 
-    /**
-     * Exact sliding 5-dot window morphing indicator:
-     * spacing 31, active 28x12 (#F0F0F0), inactive 10x10 (#5A5A5A), corner 6,
-     * edge fade <40 and >86, culled <0.01, manual 450ms / auto-rotate 600ms linear.
-     */
+    // Fixed slots at the ends. Scroll the window only when focus would leave its centre.
     private static final class CarouselIndicatorView extends View {
         private static final float UNIT_TO_DP = 0.5f;
-        private static final float SPACING = 23f;
-        private static final float CENTER_OFFSET = 58f;
-        private static final float ACTIVE_W = 20f;
-        private static final float ACTIVE_H = 8f;
-        private static final float INACTIVE_SZ = 7f;
-        private static final float CORNER = 4f;
+        private static final float SPACING = 31f;
+        private static final float FIRST_CENTER = 14f;
+        private static final float ACTIVE_W = 28f;
+        private static final float ACTIVE_H = 12f;
+        private static final float INACTIVE_SZ = 10f;
+        private static final float CORNER = 6f;
         private static final float CANVAS_H_UNITS = 18f;
-        private static final int COLOR_SELECTED = 0x8CF0F0F0;
-        private static final int COLOR_UNSELECTED = 0x2EF0F0F0;
+        private static final int COLOR_SELECTED = 0xFFF0F0F0;
+        private static final int COLOR_UNSELECTED = 0xFF5A5A5A;
 
         private final float unit;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -243,6 +230,10 @@ final class HomeHeroView {
                 invalidate();
                 return;
             }
+            // A wrap is one step, never an animation through every intervening item.
+            if (Math.abs(targetIndex - clamped) == count - 1 && count > 2) {
+                currentPos = clamped == 0 ? -1f : count;
+            }
             targetIndex = clamped;
             anim = ValueAnimator.ofFloat(currentPos, clamped);
             anim.setDuration(autoRotate ? 600L : 450L);
@@ -263,27 +254,12 @@ final class HomeHeroView {
         @Override
         protected void onDraw(Canvas canvas) {
             if (count < 2) return;
-            float f2 = currentPos * SPACING;
-            int minI = Math.max(0, ((int) Math.floor(currentPos)) - 2);
-            int maxI = Math.min(count - 1, ((int) Math.ceil(currentPos)) + 2);
-            for (int i = minI; i <= maxI; i++) {
-                float f3 = i * SPACING;
-                float fAbs = Math.abs(f2 - f3) / SPACING;
-                float ratio = HomeTheme.clamp01(fAbs);
-                float centerX = (f3 - f2) + CENTER_OFFSET;
-
-                float edgeAlpha = 0f;
-                if (centerX >= 10f) {
-                    if (centerX < 28f) {
-                        edgeAlpha = centerX / 28f;
-                    } else if (centerX > 88f) {
-                        edgeAlpha = HomeTheme.clamp01(1f - (centerX - 88f) / 22f);
-                    } else {
-                        edgeAlpha = 1f;
-                    }
-                }
-                if (edgeAlpha < 0.01f) continue;
-
+            float start = Math.max(0f, Math.min(count - 5f, currentPos - 2f));
+            for (int i = (int) start; i < count && i < start + 5; i++) {
+                float slot = i - start;
+                float centerX = FIRST_CENTER + slot * SPACING;
+                float ratio = HomeTheme.clamp01(Math.abs(currentPos - i));
+                float edgeAlpha = HomeTheme.clamp01(Math.min(slot + 1, 5 - slot));
                 float inv = 1f - ratio;
                 float w = (INACTIVE_SZ * ratio) + (ACTIVE_W * inv);
                 float h = (INACTIVE_SZ * ratio) + (ACTIVE_H * inv);

@@ -355,7 +355,7 @@ final class HomeExpandingStrip {
             bevel.setStrokeWidth(drawStroke);
             bevel.setShader(HomeTheme.createBevelShader(left, top, right, bottom));
             c.drawRoundRect(new RectF(left + drawHalf, top + drawHalf, right - drawHalf, bottom - drawHalf),
-                    radius, radius, bevel);
+                    radius - drawHalf, radius - drawHalf, bevel);
 
             cache.bmp = bmp;
             cache.w = bw;

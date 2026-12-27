@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -63,7 +62,7 @@ final class HomeSearchOverlay {
     private final EditText input;
     private final TextView clearBtn;
     private final TextView sectionHint;
-    private final ScrollView scroll;
+    private final HomePaneScroll scroll;
     private final LinearLayout resultsCol;
     private final List<QuickShortcut> shortcuts = new ArrayList<>();
     private final int restOffset;
@@ -92,7 +91,7 @@ final class HomeSearchOverlay {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setClipChildren(false);
         shell.setClipToPadding(false);
-        shell.setPadding(sidePad, theme.dp(20), sidePad, theme.dp(18));
+        shell.setPadding(sidePad, theme.dp(20), sidePad, 0);
         root.addView(shell, HomeTheme.matchParent());
 
         // Search input box
@@ -184,22 +183,24 @@ final class HomeSearchOverlay {
         shLp.bottomMargin = theme.dp(6);
         shell.addView(sectionHint, shLp);
 
-        scroll = new ScrollView(activity);
+        scroll = new HomePaneScroll(activity, theme);
         scroll.setFocusable(false);
         scroll.setFocusableInTouchMode(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setClipChildren(false);
-        scroll.setClipToPadding(false);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
         resultsCol = new LinearLayout(activity);
         resultsCol.setOrientation(LinearLayout.VERTICAL);
         resultsCol.setClipChildren(false);
         resultsCol.setClipToPadding(false);
-        resultsCol.setPadding(theme.dp(2), theme.dp(6), theme.dp(2), theme.dp(24));
+        resultsCol.setPadding(theme.dp(16), theme.dp(15), theme.dp(16), theme.dp(20));
         scroll.addView(resultsCol, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        shell.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams viewport = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        viewport.setMargins(-theme.dp(16), 0, -theme.dp(16), 0);
+        shell.addView(scroll, viewport);
 
         buildShortcuts();
         renderResults("");
@@ -242,23 +243,37 @@ final class HomeSearchOverlay {
 
     void applyFloat(float progress) {
         root.setTranslationY((1f - progress) * restOffset);
-        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.scrollTo(0, 0);
+        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.resetScroll();
     }
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
         clearBtn.setText(isTamil ? "அழி" : "Clear");
         input.setHint(isTamil ? "செயலிகள் அல்லது அமைப்புகளைத் தேடு..." : "Search apps or settings...");
-        renderResults(input.getText() == null ? "" : input.getText().toString());
+        if (root.getVisibility() == View.VISIBLE) {
+            boolean restore = resultsCol.hasFocus();
+            renderResults(input.getText().toString());
+            if (restore) {
+                if (firstResultTile != null) firstResultTile.requestFocus();
+                else input.requestFocus();
+            }
+        }
     }
 
     void refreshApps() {
-        renderResults(input.getText() == null ? "" : input.getText().toString());
+        if (root.getVisibility() == View.VISIBLE) {
+            boolean restore = resultsCol.hasFocus();
+            renderResults(input.getText().toString());
+            if (restore) {
+                if (firstResultTile != null) firstResultTile.requestFocus();
+                else input.requestFocus();
+            }
+        }
     }
 
     void prepareForOpen() {
-        input.setText("");
-        renderResults("");
+        if (input.length() > 0) input.setText("");
+        else renderResults("");
     }
 
     void focusInput(boolean showIme) {
@@ -274,20 +289,24 @@ final class HomeSearchOverlay {
         }
     }
 
+    private static String searchable(String text) {
+        return text == null ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}\\p{M}]", "");
+    }
+
     private void renderResults(String rawQuery) {
         resultsCol.removeAllViews();
         firstResultTile = null;
-        scroll.scrollTo(0, 0);
+        scroll.resetScroll();
 
-        String q = rawQuery == null ? "" : rawQuery.trim().toLowerCase(Locale.ROOT);
+        String q = searchable(rawQuery);
         List<Integer> startsWith = new ArrayList<>();
         List<Integer> contains = new ArrayList<>();
         int total = adapter.appCount();
         for (int i = 0; i < total; i++) {
             String label = adapter.labelAt(i);
             String pkg = adapter.packageAt(i);
-            String lLow = label == null ? "" : label.toLowerCase(Locale.ROOT);
-            String pLow = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+            String lLow = searchable(label);
+            String pLow = searchable(pkg);
             if (q.isEmpty()) {
                 startsWith.add(i);
             } else if (lLow.startsWith(q)) {
@@ -301,9 +320,9 @@ final class HomeSearchOverlay {
         List<QuickShortcut> matchedShortcuts = new ArrayList<>();
         if (!q.isEmpty()) {
             for (QuickShortcut s : shortcuts) {
-                if (s.labelEn.toLowerCase(Locale.ROOT).contains(q)
-                        || s.labelTa.toLowerCase(Locale.ROOT).contains(q)
-                        || s.keywords.contains(q)) {
+                if (searchable(s.labelEn).contains(q)
+                        || searchable(s.labelTa).contains(q)
+                        || searchable(s.keywords).contains(q)) {
                     matchedShortcuts.add(s);
                 }
             }
@@ -319,7 +338,7 @@ final class HomeSearchOverlay {
         }
 
         int availW = activity.getResources().getDisplayMetrics().widthPixels
-                - theme.dp(HomeTheme.SIDE_PAD_DP * 2) - theme.dp(4);
+                - theme.dp(HomeTheme.SIDE_PAD_DP * 2);
         int gap = theme.dp(HomeTheme.GRID_GAP_DP);
         int cols = HomeTheme.GRID_COLS;
         int tileW = (availW - gap * (cols - 1)) / cols;
@@ -336,56 +355,25 @@ final class HomeSearchOverlay {
                 row.setClipToPadding(false);
                 LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rLp.bottomMargin = gap;
+                rLp.bottomMargin = theme.dp(8);
                 resultsCol.addView(row, rLp);
             }
-            LinearLayout cell = new LinearLayout(activity);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setClipChildren(false);
-
-            FrameLayout tile = HomeAppGrid.buildSharpBannerSurface(
-                    activity, theme, adapter, appIndex, HomeTheme.CARD_RADIUS_DP * theme.d);
-            tile.setId(View.generateViewId());
-            tile.setFocusable(true);
-            tile.setClickable(true);
-            GradientDrawable focusRing = new GradientDrawable();
-            focusRing.setColor(Color.TRANSPARENT);
-            focusRing.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
-            focusRing.setStroke(theme.dp(3), Color.TRANSPARENT);
-            View ringOverlay = new View(activity);
-            ringOverlay.setBackground(focusRing);
-            tile.addView(ringOverlay, HomeTheme.matchParent());
-
-            if (idx < cols) tile.setNextFocusUpId(input.getId());
-            tile.setOnFocusChangeListener((v, f) -> {
-                focusRing.setStroke(theme.dp(f ? 3 : 0), f ? 0xFFF3E4D0 : Color.TRANSPARENT);
-                v.animate().scaleX(f ? 1.07f : 1f).scaleY(f ? 1.07f : 1f)
-                        .setDuration(f ? 180 : 100).setInterpolator(HomeTheme.EASE).start();
-                v.setTranslationZ(f ? 6f * theme.d : 0f);
-                if (f) callbacks.onItemFocused();
-            });
-            tile.setOnClickListener(v -> {
-                hideKeyboard();
-                callbacks.onAppClicked(appIndex);
-            });
-            if (firstResultTile == null) firstResultTile = tile;
-
-            cell.addView(tile, new LinearLayout.LayoutParams(tileW, tileH));
-
-            TextView name = new TextView(activity);
-            name.setText(adapter.labelAt(appIndex));
-            name.setTextColor(0xCCE8E8E8);
-            name.setTextSize(12f);
-            name.setTypeface(theme.fontRegular);
-            name.setSingleLine(true);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setGravity(Gravity.CENTER_HORIZONTAL);
-            LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
-                    tileW, ViewGroup.LayoutParams.WRAP_CONTENT);
-            nLp.topMargin = theme.dp(5);
-            cell.addView(name, nLp);
-
-            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(tileW, ViewGroup.LayoutParams.WRAP_CONTENT);
+            View cell = HomeAppGrid.makeBannerCard(activity, theme, adapter, appIndex,
+                    false, false, 1.13f, (index, card, grid) -> {
+                        callbacks.onItemFocused();
+                        if (card.getParent() instanceof View) {
+                            ((View) card.getParent()).setTranslationZ(theme.dp(22));
+                        }
+                    }, index -> {
+                        hideKeyboard();
+                        callbacks.onAppClicked(index);
+                    }, index -> {});
+            cell.setLongClickable(false);
+            cell.setId(View.generateViewId());
+            cell.setContentDescription(adapter.labelAt(appIndex));
+            if (idx < cols) cell.setNextFocusUpId(input.getId());
+            if (firstResultTile == null) firstResultTile = cell;
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(tileW, tileH);
             if (col > 0) cLp.setMarginStart(gap);
             row.addView(cell, cLp);
             col = (col + 1) % cols;
@@ -411,46 +399,26 @@ final class HomeSearchOverlay {
             shLp.bottomMargin = theme.dp(8);
             resultsCol.addView(sHdr, shLp);
 
-            for (QuickShortcut s : matchedShortcuts) {
-                LinearLayout item = new LinearLayout(activity);
-                item.setOrientation(LinearLayout.HORIZONTAL);
-                item.setGravity(Gravity.CENTER_VERTICAL);
-                item.setFocusable(true);
-                item.setClickable(true);
-                item.setPadding(theme.dp(16), theme.dp(12), theme.dp(16), theme.dp(12));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(0xFF2A2A2A);
-                bg.setCornerRadius(theme.dp(8));
-                item.setBackground(bg);
-                item.setOnFocusChangeListener((v, f) -> {
-                    bg.setColor(f ? 0xFF3E3E3E : 0xFF2A2A2A);
-                    bg.setStroke(theme.dp(f ? 2 : 0), f ? 0xFFF3E4D0 : Color.TRANSPARENT);
-                    if (f) callbacks.onItemFocused();
-                });
-                item.setOnClickListener(v -> {
-                    hideKeyboard();
-                    s.action.run();
-                });
-
-                ImageView iv = new ImageView(activity);
-                iv.setImageResource(s.iconRes);
-                iv.setColorFilter(HomeTheme.GRAY_50);
-                LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(theme.dp(24), theme.dp(24));
-                ivLp.setMarginEnd(theme.dp(14));
-                item.addView(iv, ivLp);
-
-                TextView tv = new TextView(activity);
-                tv.setText(isTamil ? s.labelTa : s.labelEn);
-                tv.setTextColor(HomeTheme.GRAY_50);
-                tv.setTextSize(15f);
-                tv.setTypeface(theme.fontMedium);
-                item.addView(tv);
-
+            int column = 0;
+            for (QuickShortcut shortcut : matchedShortcuts) {
+                if (column == 0) {
+                    row = new LinearLayout(activity);
+                    row.setClipChildren(false);
+                    resultsCol.addView(row, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                }
+                View item = HomeSettingsPane.makeTile(activity, theme, shortcut.iconRes,
+                        isTamil ? shortcut.labelTa : shortcut.labelEn, null, () -> {
+                            hideKeyboard();
+                            shortcut.action.run();
+                        }, callbacks::onItemFocused);
+                item.setId(View.generateViewId());
+                if (startsWith.isEmpty() && matchedShortcuts.indexOf(shortcut) < cols) item.setNextFocusUpId(input.getId());
                 if (firstResultTile == null) firstResultTile = item;
-                LinearLayout.LayoutParams itLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                itLp.bottomMargin = theme.dp(8);
-                resultsCol.addView(item, itLp);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, theme.dp(HomeTheme.SETTINGS_CARD_H_DP));
+                if (column > 0) lp.setMarginStart(gap);
+                lp.bottomMargin = gap;
+                row.addView(item, lp);
+                column = (column + 1) % cols;
             }
         }
     }

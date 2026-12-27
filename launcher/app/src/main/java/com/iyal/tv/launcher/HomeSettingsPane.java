@@ -31,7 +31,7 @@ final class HomeSettingsPane {
     static final long TILE_FOCUS_MS = 400L;
     static final long TILE_KEYDOWN_MS = 67L;
     static final long TILE_KEYUP_MS = 267L;
-    static final int TILE_GAP_DP = 12;
+    static final int TILE_GAP_DP = 5;
     private static final LinearInterpolator LINEAR = new LinearInterpolator();
 
     interface Callbacks {
@@ -43,7 +43,7 @@ final class HomeSettingsPane {
     private final Activity activity;
     private final HomeTheme theme;
     private final Callbacks callbacks;
-    private final ScrollView scroll;
+    private final HomePaneScroll scroll;
     private final LinearLayout rows;
     private final List<View> tiles = new ArrayList<>();
     private final int restOffset;
@@ -56,7 +56,7 @@ final class HomeSettingsPane {
         this.restOffset = theme.dp(HomeTheme.DOCK_REST_Y_DP - HomeTheme.DOCK_FLOAT_Y_DP);
         int sidePad = theme.dp(HomeTheme.SIDE_PAD_DP);
 
-        scroll = new ScrollView(activity);
+        scroll = new HomePaneScroll(activity, theme);
         scroll.setFocusable(false);
         scroll.setFocusableInTouchMode(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -86,7 +86,7 @@ final class HomeSettingsPane {
 
     void applyFloat(float progress) {
         scroll.setTranslationY((1f - progress) * restOffset);
-        if (scroll.getScrollY() != 0) scroll.scrollTo(0, 0);
+        if (progress < 0.05f) scroll.resetScroll();
     }
 
     boolean isTopRowTile(View v) {
@@ -224,7 +224,6 @@ final class HomeSettingsPane {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF525252, 0xFF333333});
         focusBg.setCornerRadius(cardRadius);
-        focusBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x2AFFFFFF);
         inner.setBackground(restBg);
         outer.addView(inner, HomeTheme.matchParent());
 
@@ -273,7 +272,9 @@ final class HomeSettingsPane {
         final TextView subRef = sub;
         outer.setOnFocusChangeListener((v, f) -> {
             bevel.animate().cancel();
-            bevel.setAlpha(f ? 1f : 0f);
+            bevel.animate().alpha(f ? 1f : 0f)
+                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setInterpolator(HomeTheme.DECELERATE_1).start();
             v.animate().cancel();
             v.animate()
                     .scaleX(f ? TILE_FOCUS_SCALE : 1f)
