@@ -143,7 +143,9 @@ final class HomeNavBar {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
-        bar.setPadding(theme.dp(HomeTheme.SIDE_PAD_DP), 0, theme.dp(HomeTheme.SIDE_PAD_DP), 0);
+        // Reference dock centres are 70dp and 890dp on a 960dp canvas.
+        int inset = theme.dp(50);
+        bar.setPadding(inset, 0, inset, 0);
         // Centered at 32dp inside root (matches stock 5dp torch beam above focused 54dp pinned app).
         FrameLayout.LayoutParams dbLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(52), Gravity.TOP);

@@ -175,6 +175,9 @@ final class HomeHeroView {
             return;
         }
         tint = ValueAnimator.ofArgb(currentColor, target);
+        // Match the shelf dwell so a held D-pad skips full-size gradient redraws
+        // for tabs crossed in transit. A new focus cancels this pending animator.
+        tint.setStartDelay(135L);
         tint.setDuration(400);
         tint.setInterpolator(HomeTheme.EASE);
         tint.addUpdateListener(a -> backdrop.setTintColor(currentColor = (int) a.getAnimatedValue()));
