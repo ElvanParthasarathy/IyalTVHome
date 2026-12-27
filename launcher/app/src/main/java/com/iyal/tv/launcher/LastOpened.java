@@ -19,7 +19,11 @@ final class LastOpened {
 
     /** Notes that Home just opened this app. */
     static void record(Context ctx, String pkg) {
-        prefs(ctx).edit().putLong(pkg, System.currentTimeMillis()).apply();
+        long now = System.currentTimeMillis();
+        prefs(ctx).edit().putLong(pkg, now).apply();
+        Profiles.Profile profile = Profiles.active(ctx);
+        if (profile != null) ctx.getSharedPreferences("recent_" + profile.id, Context.MODE_PRIVATE)
+                .edit().putLong(pkg, now).apply();
     }
 
     /** Milliseconds since the epoch, or 0 when Home never opened the app. */

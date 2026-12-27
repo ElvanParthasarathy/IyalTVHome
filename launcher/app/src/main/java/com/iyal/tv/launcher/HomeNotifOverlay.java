@@ -224,12 +224,10 @@ final class HomeNotifOverlay {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(alert ? 0xFF332626 : 0xFF2A2A2A);
         bg.setCornerRadius(theme.dp(HomeTheme.SETTINGS_CARD_RADIUS_DP));
-        bg.setStroke(theme.dp(1), alert ? 0x55FF6B6B : 0x22FFFFFF);
         card.setBackground(bg);
 
         card.setOnFocusChangeListener((v, f) -> {
-            bg.setColor(f ? (alert ? 0xFF423030 : 0xFF383838) : (alert ? 0xFF332626 : 0xFF2A2A2A));
-            bg.setStroke(theme.dp(f ? 2 : 1), f ? 0xFFF3E4D0 : (alert ? 0x55FF6B6B : 0x22FFFFFF));
+            bg.setColor(f ? (alert ? 0xFF423030 : 0xFF525252) : (alert ? 0xFF332626 : 0xFF2A2A2A));
             if (f) callbacks.onItemFocused();
         });
         card.setOnClickListener(v -> onClick.run());
@@ -287,11 +285,11 @@ final class HomeNotifOverlay {
         btn.setClickable(true);
         btn.setPadding(theme.dp(14), theme.dp(6), theme.dp(14), theme.dp(6));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF383838);
+        bg.setColor(0xFF525252);
         bg.setCornerRadius(theme.dp(14));
         btn.setBackground(bg);
         btn.setOnFocusChangeListener((v, f) -> {
-            bg.setColor(f ? 0xFFF0F0F0 : 0xFF383838);
+            bg.setColor(f ? 0xFFF0F0F0 : 0xFF525252);
             btn.setTextColor(f ? 0xFF1A1A1A : HomeTheme.GRAY_50);
             if (f) callbacks.onItemFocused();
         });

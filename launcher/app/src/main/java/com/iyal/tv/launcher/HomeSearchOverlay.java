@@ -101,8 +101,7 @@ final class HomeSearchOverlay {
         box.setPadding(theme.dp(18), 0, theme.dp(12), 0);
         GradientDrawable boxBg = new GradientDrawable();
         boxBg.setColor(0xFF2A2A2A);
-        boxBg.setCornerRadius(theme.dp(10));
-        boxBg.setStroke(theme.dp(1.2f), 0x33FFFFFF);
+        boxBg.setCornerRadius(theme.dp(32));
         box.setBackground(boxBg);
 
         ImageView icon = new ImageView(activity);
@@ -124,7 +123,7 @@ final class HomeSearchOverlay {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         input.setOnFocusChangeListener((v, f) -> {
-            boxBg.setStroke(theme.dp(f ? 2.2f : 1.2f), f ? 0xFFF3E4D0 : 0x33FFFFFF);
+            boxBg.setColor(f ? 0xFF444444 : 0xFF292929);
             icon.setColorFilter(f ? HomeTheme.GRAY_50 : HomeTheme.GRAY_300);
             if (f) callbacks.onItemFocused();
         });
@@ -189,6 +188,7 @@ final class HomeSearchOverlay {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setClipChildren(true);
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> v.setClipBounds(new android.graphics.Rect(0, 0, r-l, b-t)));
         scroll.setClipToPadding(true);
         resultsCol = new LinearLayout(activity);
         resultsCol.setOrientation(LinearLayout.VERTICAL);
@@ -395,7 +395,7 @@ final class HomeSearchOverlay {
                 resultsCol.addView(row, rLp);
             }
             View cell = HomeAppGrid.makeBannerCard(activity, theme, adapter, appIndex,
-                    false, false, 1.13f, (index, card, grid) -> {
+                    false, false, 1.11f, false, (index, card, grid) -> {
                         callbacks.onItemFocused();
                         if (card.getParent() instanceof View) {
                             ((View) card.getParent()).setTranslationZ(theme.dp(22));

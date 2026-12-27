@@ -38,6 +38,7 @@ final class HomeSettingsPane {
         void onSystemAction(String settingsAction);
         void onSettingsSubpage(int page);
         void onTileFocused();
+        void onNotifications();
     }
 
     private final Activity activity;
@@ -77,6 +78,12 @@ final class HomeSettingsPane {
 
     ScrollView view() { return scroll; }
     View firstTile() { return firstTile; }
+    private View notificationTile;
+    private View badge;
+    View notifications() { return notificationTile; }
+    void setCount(int count) {
+        if (badge != null) badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+    }
 
     void setActive(boolean active) {
         scroll.setDescendantFocusability(active
@@ -101,8 +108,8 @@ final class HomeSettingsPane {
         Object[][] items = new Object[][]{
                 {R.drawable.ic_tile_system, activity.getString(R.string.settings_system),
                         (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_SETTINGS)},
-                {R.drawable.ic_tile_network, isTamil ? "பிணையம்" : "Network",
-                        (Runnable) () -> callbacks.onSystemAction(Settings.ACTION_WIFI_SETTINGS)},
+                {R.drawable.ic_notif_nav, isTamil ? "அறிவிப்புகள்" : "Notifications",
+                        (Runnable) callbacks::onNotifications},
                 {R.drawable.ic_tile_audio, activity.getString(R.string.audio_output),
                         (Runnable) () -> callbacks.onSettingsSubpage(HomeShell.SUB_AUDIO)},
                 {R.drawable.ic_tile_remote, activity.getString(R.string.remap_title),
@@ -141,6 +148,19 @@ final class HomeSettingsPane {
             if (col > 0) lp.setMarginStart(gap);
             row.addView(tile, lp);
             tiles.add(tile);
+            if ((int) items[i][0] == R.drawable.ic_notif_nav) {
+                notificationTile = tile;
+                badge = new View(activity);
+                GradientDrawable dot = new GradientDrawable();
+                dot.setShape(GradientDrawable.OVAL);
+                dot.setColor(0xFFFFA732);
+                badge.setBackground(dot);
+                FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(theme.dp(9), theme.dp(9),
+                        Gravity.TOP | Gravity.END);
+                pos.topMargin = pos.rightMargin = theme.dp(10);
+                ((FrameLayout) tile).addView(badge, pos);
+                setCount(TvNotificationService.count());
+            }
             if (i == 0) firstTile = tile;
             col = (col + 1) % cols;
         }
@@ -219,7 +239,6 @@ final class HomeSettingsPane {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
         restBg.setCornerRadius(cardRadius);
-        restBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x16FFFFFF);
         GradientDrawable focusBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF525252, 0xFF333333});
@@ -272,7 +291,7 @@ final class HomeSettingsPane {
         final TextView subRef = sub;
         outer.setOnFocusChangeListener((v, f) -> {
             bevel.animate().cancel();
-            bevel.animate().alpha(f ? 1f : 0f)
+            bevel.animate().alpha(f && !compact ? 1f : 0f)
                     .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
                     .setInterpolator(HomeTheme.DECELERATE_1).start();
             v.animate().cancel();

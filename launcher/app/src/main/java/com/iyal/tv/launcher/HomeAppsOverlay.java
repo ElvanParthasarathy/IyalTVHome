@@ -33,6 +33,7 @@ final class HomeAppsOverlay {
         void onAppClicked(int appIndex);
         void onAppLongClick(int appIndex);
         void onGetMoreApps();
+        void onSearch();
         void onFullGridChanged(boolean open);
         void onActionScroll(float progress);
         void onNavFocusSound();
@@ -94,6 +95,7 @@ final class HomeAppsOverlay {
     // Full 6-column Fire TV "Your Apps & Games" view (pixel-matched to ftv_apps.xml / ftv_apps.png / ftv_yag_scroll.mp4)
     private final FrameLayout fullGridPane;
     private final TextView fullGridTitle;
+    private final ImageView searchButton;
     private final FrameLayout fullGridTrayHost;
     private final View fullGridTopFade;
     private final ScrollView fullGridScroll;
@@ -476,6 +478,29 @@ final class HomeAppsOverlay {
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         fgtLp.topMargin = theme.dp(34);
         headerBand.addView(fullGridTitle, fgtLp);
+        searchButton = new ImageView(activity);
+        searchButton.setId(View.generateViewId());
+        searchButton.setImageResource(R.drawable.ic_search_nav);
+        searchButton.setContentDescription(isTamil ? "தேடல்" : "Search apps");
+        searchButton.setPadding(theme.dp(10), theme.dp(10), theme.dp(10), theme.dp(10));
+        GradientDrawable searchBg = new GradientDrawable();
+        searchBg.setShape(GradientDrawable.OVAL);
+        searchBg.setColor(0xFF333333);
+        searchButton.setBackground(searchBg);
+        searchButton.setFocusable(true);
+        searchButton.setColorFilter(HomeTheme.GRAY_50);
+        searchButton.setOnFocusChangeListener((v,f) -> {
+            searchBg.setColor(f ? HomeTheme.GRAY_50 : 0xFF333333);
+            searchButton.setColorFilter(f ? HomeTheme.BG_BASE : HomeTheme.GRAY_50);
+            v.animate().scaleX(f ? 1.12f : 1f).scaleY(f ? 1.12f : 1f)
+                    .setDuration(HomeTheme.FOCUS_UP_MS).setInterpolator(HomeTheme.EASE).start();
+        });
+        searchButton.setOnClickListener(v -> callbacks.onSearch());
+        FrameLayout.LayoutParams searchLp = new FrameLayout.LayoutParams(theme.dp(42), theme.dp(42),
+                Gravity.TOP | Gravity.END);
+        searchLp.setMarginEnd(theme.dp(HomeTheme.SIDE_PAD_DP));
+        searchLp.topMargin = theme.dp(30);
+        headerBand.addView(searchButton, searchLp);
 
         fullGridTrayHost = new FrameLayout(activity);
         fullGridTrayHost.setClipChildren(false);
@@ -960,7 +985,9 @@ final class HomeAppsOverlay {
             View dv = gridTilesByIdx.get(downIdx);
             if (lv != null) v.setNextFocusLeftId(lv.getId());
             if (rv != null) v.setNextFocusRightId(rv.getId());
-            if (uv != null) v.setNextFocusUpId(uv.getId());
+            if (i < yagCols) v.setNextFocusUpId(searchButton.getId());
+            else if (uv != null) v.setNextFocusUpId(uv.getId());
+            if (i == 0) searchButton.setNextFocusDownId(v.getId());
             if (dv != null) v.setNextFocusDownId(dv.getId());
         }
 
@@ -1093,10 +1120,9 @@ final class HomeAppsOverlay {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{HomeTheme.SETTINGS_CARD_TOP, HomeTheme.SETTINGS_CARD_BOT});
         restBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
-        restBg.setStroke(Math.max(1, theme.dp(0.8f)), 0x16FFFFFF);
         GradientDrawable focusBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF525252, 0xFF333333});
+                new int[]{0xFF747474, 0xFF484848});
         focusBg.setCornerRadius(HomeTheme.CARD_RADIUS_DP * theme.d);
         focusBg.setStroke(0, 0);
 
@@ -1110,6 +1136,12 @@ final class HomeAppsOverlay {
         tv.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         tv.setTypeface(theme.fontMedium);
         tv.setGravity(Gravity.CENTER);
+        Drawable glyph = activity.getDrawable(isMyApps ? R.drawable.ic_tile_apps : R.drawable.ic_add_nav).mutate();
+        glyph.setTint(HomeTheme.GRAY_50);
+        glyph.setBounds(0, 0, theme.dp(30), theme.dp(30));
+        tv.setCompoundDrawables(null, glyph, null, null);
+        tv.setCompoundDrawablePadding(theme.dp(6));
+        tv.setPadding(theme.dp(8), theme.dp(15), theme.dp(8), theme.dp(9));
         tv.setBackground(restBg);
         surface.addView(tv, HomeTheme.matchParent());
         outer.addView(surface, HomeTheme.matchParent());
@@ -1131,6 +1163,7 @@ final class HomeAppsOverlay {
         bLp.topMargin = -expandTop - shadowPad;
         outer.addView(bevelView, bLp);
 
+        bevelView.setVisibility(View.GONE);
         actionExpander.add(outer, surface, bevelView, bevelDrawable);
 
         LinearInterpolator linear = new LinearInterpolator();
