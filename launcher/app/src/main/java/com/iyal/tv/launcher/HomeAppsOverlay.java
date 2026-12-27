@@ -856,7 +856,8 @@ final class HomeAppsOverlay {
             for (int i = start; i < total; i++) order.add(i);
         }
         rowHeader.setText(heading);
-        if (order.equals(stripOrder) && contextShelf == null && shelf == null) return;
+        if (order.equals(stripOrder) && ((contextShelf == null && shelf == null)
+                || (shelf != null && shelf.hasSameCards(contextShelf)))) return;
         contextShelf = shelf;
         boolean isContext = shelf != null;
         actionScroll.setVisibility(isContext ? View.GONE : View.VISIBLE);

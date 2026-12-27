@@ -36,9 +36,22 @@ final class HomeContextRow {
     }
 
     static final class Shelf {
+        String owner;
         String heading;
         final ArrayList<Integer> order = new ArrayList<>();
         final ArrayList<Action> actions = new ArrayList<>();
+
+        boolean hasSameCards(Shelf other) {
+            if (other == null || !java.util.Objects.equals(owner, other.owner)
+                    || !order.equals(other.order) || actions.size() != other.actions.size()) return false;
+            for (int i = 0; i < actions.size(); i++) {
+                Action a = actions.get(i), b = other.actions.get(i);
+                if (a.icon != b.icon || !java.util.Objects.equals(a.title, b.title)
+                        || !java.util.Objects.equals(a.hint, b.hint)
+                        || (a.artwork == null) != (b.artwork == null)) return false;
+            }
+            return true;
+        }
 
         void action(int icon, String title, Runnable run) {
             action(icon, title, null, null, run);
@@ -64,6 +77,9 @@ final class HomeContextRow {
     Shelf build(HomeNavBar dock, View tab, boolean ta) {
         Shelf shelf = new Shelf();
         int pinned = dock.pinnedIndexOf(tab);
+        shelf.owner = pinned >= 0 ? apps.packageAt(pinned)
+                : tab == dock.wifiBtn() ? "wifi" : tab == dock.inputsBtn() ? "inputs"
+                : tab == dock.btBtn() ? "audio" : "recent";
         if (pinned >= 0 && pinned < apps.appCount()) {
             String pkg = apps.packageAt(pinned);
             long last = history().getLong(pkg, 0);
