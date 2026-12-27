@@ -3,6 +3,7 @@ package com.iyal.tv.launcher;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -24,6 +25,7 @@ final class ProfileAvatar extends Drawable {
             R.drawable.avatar_1, R.drawable.avatar_2, R.drawable.avatar_3, R.drawable.avatar_4, R.drawable.avatar_5,
             R.drawable.avatar_6, R.drawable.avatar_7, R.drawable.avatar_8, R.drawable.avatar_9, R.drawable.avatar_jai};
     static final int CHARACTERS = CHARACTER_DRAWABLES.length;
+    static final int JAI_CHARACTER = 9;
     /** Gradient backgrounds: top-left colour, bottom-right colour. The last two are greys. */
     static final int[][] GRADIENTS = {
             {0xFFFF8A65, 0xFFE53935}, {0xFFFFD54F, 0xFFFF8F00}, {0xFF81C784, 0xFF2E7D32}, {0xFF4DD0E1, 0xFF00838F},
@@ -74,11 +76,16 @@ final class ProfileAvatar extends Drawable {
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         RectF all = new RectF(0, 0, d, d);
-        p.setShader(gradientShader(gradient, all));
-        c.drawRect(all, p);
-        // A soft light from the top left over the gradient.
-        p.setShader(new RadialGradient(d * 0.3f, d * 0.25f, d * 0.7f, 0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-        c.drawRect(all, p);
+        if (character == JAI_CHARACTER) {
+            p.setColor(Color.BLACK);
+            c.drawRect(all, p);
+        } else {
+            p.setShader(gradientShader(gradient, all));
+            c.drawRect(all, p);
+            p.setShader(new RadialGradient(d * 0.3f, d * 0.25f, d * 0.7f,
+                    0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRect(all, p);
+        }
         // The character: cleanly clipped to the circular disc so no hair, hat, or shoulders spill outside.
         Drawable vector = context.getDrawable(CHARACTER_DRAWABLES[character]);
         if (vector != null) {

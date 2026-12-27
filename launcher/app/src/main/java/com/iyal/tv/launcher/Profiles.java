@@ -60,10 +60,15 @@ final class Profiles {
         List<Profile> one = new ArrayList<>();
         one.add(fallback);
         save(ctx, one);
+        prefs(ctx).edit().putBoolean("needs_name_setup", true).apply();
         if (prefs(ctx).getString(ACTIVE, "").isEmpty()) {
             setActive(ctx, fallback.id);
         }
         return fallback;
+    }
+
+    static boolean needsNameSetup(Context ctx) {
+        return prefs(ctx).getBoolean("needs_name_setup", false);
     }
 
     /** Seeds a local profile only when no saved profile exists. */
@@ -104,6 +109,7 @@ final class Profiles {
         Profile p = new Profile(UUID.randomUUID().toString().substring(0, 8), clean(name), shape, color);
         all.add(p);
         save(ctx, all);
+        prefs(ctx).edit().putBoolean("needs_name_setup", false).apply();
         return p;
     }
 
@@ -118,6 +124,7 @@ final class Profiles {
             p.color = color;
         }
         save(ctx, all);
+        prefs(ctx).edit().putBoolean("needs_name_setup", false).apply();
     }
 
     /** Removes a profile; the last one cannot be removed. */

@@ -259,4 +259,6 @@
     <string name="language_hint">முகப்பில் காட்டப்படும் மொழியைத் தேர்ந்தெடுக்கவும்.</string>
     <string name="profiles_hint">பயனரை மாற்றவும் அல்லது பயனர் கணக்குகளை நிர்வகிக்கவும்.</string>
     <string name="audio_hint">ஒலியை இயக்க வேண்டிய சாதனத்தைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="profile_icon">சுயவிவரப் படம்</string>
+    <string name="profile_setup_hint">உங்கள் டிவிக்கான பெயரையும் படத்தையும் தேர்ந்தெடுக்கவும்.</string>
 </resources>

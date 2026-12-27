@@ -527,7 +527,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnProfile = findViewById(R.id.btnProfile);
         View btnSettings = findViewById(R.id.btnSettings);
         btnInputs.setOnClickListener(v -> showInputs());
-        btnWifi.setOnClickListener(v -> openNetworkPill());
+        btnWifi.setOnClickListener(v -> { if (requestWifiNamePermission()) openNetworkPill(); });
         btnWifi.setOnLongClickListener(v -> {
             openSliding(systemIntent(Settings.ACTION_WIFI_SETTINGS));
             return true;
@@ -662,8 +662,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
                 @Override public void onNetwork() {
                     panelOpener = getCurrentFocus();
-                    requestWifiNamePermission();
-                    openNetworkPill();
+                    if (requestWifiNamePermission()) openNetworkPill();
                 }
                 @Override public HomeShell.NetworkState networkState() { return readHomeNetworkState(); }
                 @Override public void onAudioOutput() {
@@ -791,6 +790,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (openSettingsIfAsked(intent)) return;
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenRemapPage = false; reopenLeft = false; panelOpener = null; }   // Home: no panel
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        pendingNetworkOpen = false;
         closePopup(openPopup);
         if (profilePicker != null) {
             ViewGroup parent = (ViewGroup) profilePicker.getParent();
@@ -3963,6 +3963,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Local profiles keep their names, avatars and per-person app order on this device. */
     private void startProfileFlow() {
         Profiles.ensureFallbackIfEmpty(this);
+        if (Profiles.needsNameSetup(this)) {
+            showProfilePicker(false, null, true);
+            return;
+        }
         if (!profileChosen && !Profiles.chosenThisBoot(this)) {
             showProfilePicker(false, null, true);
             return;
@@ -4041,6 +4045,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 });
             }).start();
         });
+        profilePicker.setMotionEnabled(animations && !reducedMotion);
         profilePicker.setOnManageAccounts(() -> {
             final ProfilePicker picker = profilePicker;
             if (picker == null) return;
@@ -4122,12 +4127,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private static final int REQ_WIFI_NAME = 9102;
 
-    private void requestWifiNamePermission() {
+    private boolean pendingNetworkOpen;
+
+    private boolean requestWifiNamePermission() {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
+            pendingNetworkOpen = true;
             requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
                     android.Manifest.permission.ACCESS_FINE_LOCATION}, REQ_WIFI_NAME);
+            return false;
         }
+        return true;
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
@@ -4136,6 +4146,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (requestCode == REQ_WIFI_NAME) {
             updateWifiLabel();
             if (homeShell != null) homeShell.refreshStatus();
+            handler.post(() -> {
+                if (!pendingNetworkOpen) return;
+                pendingNetworkOpen = false;
+                if (!isFinishing() && !isDestroyed()) openNetworkPill();
+            });
         }
     }
 

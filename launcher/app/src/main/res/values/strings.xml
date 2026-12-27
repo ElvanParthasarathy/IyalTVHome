@@ -282,4 +282,6 @@
     <string name="language_hint">Choose the language used on the Home screen.</string>
     <string name="profiles_hint">Switch profiles or manage who uses this TV.</string>
     <string name="audio_hint">Choose where to play TV audio.</string>
+    <string name="profile_icon">Profile icon</string>
+    <string name="profile_setup_hint">Choose a name and an avatar for your TV.</string>
 </resources>

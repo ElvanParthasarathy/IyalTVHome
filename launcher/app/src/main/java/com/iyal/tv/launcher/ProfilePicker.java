@@ -35,7 +35,7 @@ final class ProfilePicker extends FrameLayout {
         void onChosen(Profiles.Profile profile);
     }
 
-    private static final int BG = 0xFF121212, TEXT = 0xFFF0F0F0, DIM = 0xFFC2C2C2, ACCENT = 0xFFF0F0F0;
+    private static final int BG = HomeTheme.BG_BASE, TEXT = 0xFFF0F0F0, DIM = 0xFFC2C2C2, ACCENT = 0xFFF0F0F0;
     private final Listener listener;
     private Runnable onManageAccounts;
     private final float d;
@@ -47,13 +47,36 @@ final class ProfilePicker extends FrameLayout {
     private LinearLayout page;
     private EditText nameField;
     private View previewHost;
+    private String draftName = "";
+    private LinearLayout colorChoices;
+    private final java.util.List<AvatarView> shapeChoices = new java.util.ArrayList<>();
+    private boolean motion = true;
+
+    void setMotionEnabled(boolean enabled) { motion = enabled; }
+
+    private void useProfileBackdrop() {
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF3D3D3D, HomeTheme.BG_BASE});
+        bg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        bg.setGradientCenter(.35f, .3f);
+        bg.setGradientRadius(getResources().getDisplayMetrics().widthPixels * .7f);
+        setBackground(bg);
+    }
+
+    private void revealPage(View view) {
+        if (!motion) return;
+        view.setAlpha(0f);
+        view.setTranslationX(20f * d);
+        view.animate().alpha(1f).translationX(0f).setDuration(250L)
+                .setInterpolator(HomeTheme.EASE).start();
+    }
 
     ProfilePicker(Context context, Listener listener) {
         super(context);
         this.listener = listener;
         this.d = context.getResources().getDisplayMetrics().density;
         // Exact Fire TV charcoal background (zero bluish Google TV radial tint)
-        setBackgroundColor(BG);
+        useProfileBackdrop();
         setClickable(true);
         setFocusable(false);
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
@@ -89,7 +112,9 @@ final class ProfilePicker extends FrameLayout {
         fromSettings = false;
         waitingToShow = false;
         setAlpha(1f);
-        showChooser();
+        if (Profiles.needsNameSetup(getContext())) {
+            showEditor(Profiles.active(getContext()), true);
+        } else showChooser();
     }
 
     private boolean waitingToShow;
@@ -103,11 +128,11 @@ final class ProfilePicker extends FrameLayout {
         for (int i = 0; i < col.getChildCount(); i++) {
             View v = col.getChildAt(i);
             if (v == row) continue;
-            v.animate().alpha(1f).setStartDelay(60 + i * 60L).setDuration(520).start();
+            v.animate().alpha(1f).setStartDelay(i * 24L).setDuration(180).start();
         }
         for (int i = 0; i < row.getChildCount(); i++) {
             View v = row.getChildAt(i);
-            v.animate().alpha(1f).translationY(0f).setStartDelay(220 + i * 110L).setDuration(640)
+            v.animate().alpha(1f).translationY(0f).setStartDelay(40 + i * 24L).setDuration(250)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
         }
     }
@@ -138,6 +163,10 @@ final class ProfilePicker extends FrameLayout {
     /** Back: out of the editor to the list. The list itself cannot be left without choosing someone. */
     boolean onBack() {
         if (busy || page == null) return true;
+        if ("avatars".equals(page.getTag())) {
+            showEditorForm();
+            return true;
+        }
         if (Boolean.TRUE.equals(page.getTag())) {   // the editor
             if (firstRun) return true;
             hideKeyboard();
@@ -220,7 +249,7 @@ final class ProfilePicker extends FrameLayout {
         addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unclip(this);
         (first != null ? first : add).requestFocus();
-        if (entrance) {
+        if (entrance && motion) {
             // The first showing (after boot) comes in rather than appearing: the texts fade, each picture rises in turn.
             entrance = false;
             entranceCol = col;
@@ -228,7 +257,7 @@ final class ProfilePicker extends FrameLayout {
             for (int i = 0; i < col.getChildCount(); i++) if (col.getChildAt(i) != row) col.getChildAt(i).setAlpha(0f);
             for (int i = 0; i < row.getChildCount(); i++) {
                 row.getChildAt(i).setAlpha(0f);
-                row.getChildAt(i).setTranslationY(30 * d);
+                row.getChildAt(i).setTranslationY(16 * d);
             }
             if (!waitingToShow) playEntrance();
         }
@@ -251,202 +280,172 @@ final class ProfilePicker extends FrameLayout {
         if (busy) return;
         busy = true;
         hideKeyboard();
-        final View stage = page;
-        if (face == null) face = previewHost;
-        if (stage == null || face == null || face.getWidth() == 0) {
+        setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        if (!motion || page == null) {
             listener.onChosen(p);
             return;
         }
-        setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-        int[] f = new int[2], me = new int[2];
-        face.getLocationInWindow(f);
-        getLocationInWindow(me);
-        final int w = face.getWidth(), h = face.getHeight();
-        final android.graphics.drawable.Drawable bigDraw = Profiles.loadAvatarDrawable(getContext(), p, w);
-        final View big;
-        if (bigDraw instanceof ProfileAvatar) {
-            big = new AvatarView(getContext(), p.shape, p.color, false);
-        } else {
-            android.widget.ImageView iv = new android.widget.ImageView(getContext());
-            iv.setImageDrawable(bigDraw);
-            big = iv;
-        }
-        LayoutParams lp = new LayoutParams(w, h);
-        lp.leftMargin = f[0] - me[0];
-        lp.topMargin = f[1] - me[1];
-        addView(big, lp);
-        stage.animate().alpha(0f).setDuration(240).start();
-        final float scale = 1.35f;
-        float dx = getWidth() / 2f - (lp.leftMargin + w / 2f);
-        float dy = getHeight() / 2f - 24 * d - (lp.topMargin + h / 2f);
-        big.animate().translationX(dx).translationY(dy).scaleX(scale).scaleY(scale).setDuration(560)
-                .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start();
-        // The greeting: the word dimmer, the name bold, rising into place.
-        String lead = getContext().getString(R.string.profile_welcome_lead);
-        android.text.SpannableString text = new android.text.SpannableString(lead + " " + p.name);
-        text.setSpan(new android.text.style.ForegroundColorSpan(0xB3FFFFFF), 0, lead.length(), 0);
-        text.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), lead.length() + 1, text.length(), 0);
-        TextView greet = label("", 28, TEXT, false);
-        greet.setText(text);
-        LayoutParams gp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        gp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
-        gp.topMargin = (int) (getHeight() / 2f - 24 * d + h * scale / 2f + 22 * d);
-        addView(greet, gp);
-        greet.setAlpha(0f);
-        greet.setTranslationY(16 * d);
-        greet.animate().alpha(1f).translationY(0f).setStartDelay(260).setDuration(460)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
-        postDelayed(() -> listener.onChosen(p), 480);
+        page.animate().alpha(0f).translationY(-8f * d).setDuration(180L)
+                .setInterpolator(HomeTheme.EASE).withEndAction(() -> listener.onChosen(p)).start();
     }
 
-    // ---- the editor ------------------------------------------------------------------------------------------------
     private void showEditor(Profiles.Profile p, boolean first) {
-        removeAllViews();
         editing = p;
         firstRun = first;
-        shape = p == null ? (int) (Math.random() * ProfileAvatar.CHARACTERS) : p.shape;
-        color = p == null ? (int) (Math.random() * ProfileAvatar.GRADIENTS.length) : p.color;
+        shape = p == null ? 0 : p.shape;
+        color = p == null ? 4 : p.color;
+        draftName = first || p == null ? "" : p.name;
+        showEditorForm();
+    }
+
+    private void showEditorForm() {
+        removeAllViews();
+        shapeChoices.clear();
+        colorChoices = null;
         LinearLayout col = column();
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(0, (int) (72 * d), 0, (int) (72 * d));
         page = col;
         col.setTag(Boolean.TRUE);
-        col.addView(label(getContext().getString(first ? R.string.profile_first : p == null ? R.string.profile_new : R.string.profile_edit_one),
-                26, TEXT, true), lp(0, 0, 0, 18));
+        col.addView(label(getContext().getString(firstRun ? R.string.profile_first
+                : editing == null ? R.string.profile_new : R.string.profile_edit_one), 30, TEXT, false));
+        TextView hint = label(getContext().getString(R.string.profile_setup_hint), 15, DIM, false);
+        hint.setMaxLines(2);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams((int) (580 * d), (int) (40 * d));
+        hintLp.topMargin = (int) (16 * d);
+        col.addView(hint, hintLp);
 
+        LinearLayout form = new LinearLayout(getContext());
+        form.setGravity(Gravity.CENTER_VERTICAL);
         previewHost = new FrameLayout(getContext());
-        col.addView(previewHost, new LinearLayout.LayoutParams((int) (88 * d), (int) (88 * d)));
+        form.addView(previewHost, new LinearLayout.LayoutParams((int) (104 * d), (int) (104 * d)));
         refreshPreview();
-
+        LinearLayout fields = new LinearLayout(getContext());
+        fields.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams fieldsLp = new LinearLayout.LayoutParams((int) (228 * d), ViewGroup.LayoutParams.WRAP_CONTENT);
+        fieldsLp.leftMargin = (int) (44 * d);
+        form.addView(fields, fieldsLp);
         nameField = new EditText(getContext());
-        nameField.setText(p == null ? "" : p.name);
+        nameField.setText(draftName);
         nameField.setHint(R.string.profile_name_hint);
         nameField.setHintTextColor(DIM);
         nameField.setTextColor(TEXT);
-        nameField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        nameField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         nameField.setTypeface(UiFont.get(getContext(), R.string.font_regular));
         nameField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         nameField.setSingleLine(true);
-        nameField.setIncludeFontPadding(false);
         nameField.setGravity(Gravity.CENTER);
-        nameField.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        nameField.setIncludeFontPadding(false);
+        nameField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Profiles.MAX_NAME)});
         nameField.setImeOptions(EditorInfo.IME_ACTION_DONE);
         nameField.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        // On a TV the keyboard takes over the arrow keys, so it opens only when OK is pressed on the name, not on focus.
         nameField.setShowSoftInputOnFocus(false);
-        // An editable text swallows Down (it moves its cursor), so the way on to the shapes and Save is done here.
-        nameField.setOnKeyListener((v, keyCode, event) -> {
-            if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN || event.getAction() != KeyEvent.ACTION_DOWN) return false;
-            View next = v.focusSearch(View.FOCUS_DOWN);
-            if (next != null) next.requestFocus();
-            return true;
-        });
+        nameField.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
+        nameField.setBackground(focusBg(0xFF474747, 0xFF666666, 20));
         nameField.setOnClickListener(v -> {
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.showSoftInput(nameField, 0);
         });
-        nameField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Profiles.MAX_NAME)});
-        nameField.setBackground(focusBg(0x22FFFFFF, 0x44FFFFFF, 26));
-        nameField.setPadding((int) (24 * d), 0, (int) (24 * d), 0);
-        nameField.setOnEditorActionListener((v, action, event) -> {
+        nameField.setOnEditorActionListener((v, action, event) -> { hideKeyboard(); return true; });
+        fields.addView(nameField, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (40 * d)));
+        TextView icon = button(getContext().getString(R.string.profile_icon));
+        icon.setId(View.generateViewId());
+        icon.setOnClickListener(v -> {
+            draftName = nameField.getText().toString();
             hideKeyboard();
+            showAvatarChooser();
+        });
+        nameField.setNextFocusDownId(icon.getId());
+        nameField.setOnKeyListener((v, code, event) -> {
+            if (code != KeyEvent.KEYCODE_DPAD_DOWN || event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (icon.requestFocus()) playSoundEffect(android.view.SoundEffectConstants.NAVIGATION_DOWN);
             return true;
         });
-        col.addView(nameField, new LinearLayout.LayoutParams((int) (340 * d), (int) (52 * d)) {{
-            topMargin = (int) (16 * d);
-            gravity = Gravity.CENTER_HORIZONTAL;
-        }});
-
-        // The shapes, then the colours.
-        LinearLayout shapes = new LinearLayout(getContext());
-        shapes.setGravity(Gravity.CENTER);
-        shapes.setClipChildren(false);
-        shapes.setClipToPadding(false);
-        for (int i = 0; i < ProfileAvatar.CHARACTERS; i++) {
-            final int s = i;
-            AvatarView v = new AvatarView(getContext(), s, color, true);
-            v.setFocusable(true);
-            v.setOnClickListener(x -> {
-                shape = s;
-                refreshPreview();
-                refreshShapes();
-            });
-            v.setOnFocusChangeListener((x, f) -> {
-                x.animate().scaleX(f ? 1.15f : 1f).scaleY(f ? 1.15f : 1f).setDuration(120).start();
-                x.invalidate();
-            });
-            shapes.addView(v, new LinearLayout.LayoutParams((int) (54 * d), (int) (54 * d)) {{ leftMargin = rightMargin = (int) (4 * d); }});
-        }
-        shapes.setTag("shapes");
-        col.addView(shapes, lp(0, 20, 0, 0));
-        LinearLayout colors = new LinearLayout(getContext());
-        colors.setGravity(Gravity.CENTER);
-        colors.setClipChildren(false);
-        colors.setClipToPadding(false);
-        for (int i = 0; i < ProfileAvatar.GRADIENTS.length; i++) {
-            final int c = i;
-            View v = new View(getContext()) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    float cx = getWidth() / 2f;
-                    float cy = getHeight() / 2f;
-                    float r = Math.min(getWidth(), getHeight()) / 2f;
-                    paint.setShader(ProfileAvatar.gradientShader(c, new RectF(0, 0, getWidth(), getHeight())));
-                    canvas.drawCircle(cx, cy, r - 1.5f * d, paint);
-                    paint.setShader(null);
-                    if (color == c || isFocused()) {
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeWidth(3 * d);
-                        paint.setColor(color == c ? 0xFFFFFFFF : 0x80FFFFFF);
-                        canvas.drawCircle(cx, cy, r - 1.5f * d, paint);
-                    }
-                }
-            };
-            v.setFocusable(true);
-            v.setOnClickListener(x -> {
-                color = c;
-                refreshPreview();
-                refreshShapes();
-                colors.invalidate();
-                for (int k = 0; k < colors.getChildCount(); k++) colors.getChildAt(k).invalidate();
-            });
-            // Moving over the colours only moves the focus; a colour is chosen with OK, like the character.
-            v.setOnFocusChangeListener((x, f) -> {
-                x.animate().scaleX(f ? 1.15f : 1f).scaleY(f ? 1.15f : 1f).setDuration(120).start();
-                x.invalidate();
-            });
-            colors.addView(v, new LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d)) {{ leftMargin = rightMargin = (int) (6 * d); }});
-        }
-        col.addView(colors, lp(0, 12, 0, 0));
-
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (40 * d));
+        iconLp.topMargin = (int) (12 * d);
+        fields.addView(icon, iconLp);
+        col.addView(form, lp(0, 68, 0, 0));
+        col.addView(new View(getContext()), new LinearLayout.LayoutParams(1, 0, 1f));
         LinearLayout buttons = new LinearLayout(getContext());
         buttons.setGravity(Gravity.CENTER);
+        if (!firstRun) {
+            TextView cancel = button(getContext().getString(R.string.profile_cancel));
+            cancel.setOnClickListener(v -> { hideKeyboard(); if (fromSettings) leaveToSettings(); else showChooser(); });
+            buttons.addView(cancel, new LinearLayout.LayoutParams((int) (168 * d), (int) (36 * d)));
+        }
         TextView save = button(getContext().getString(R.string.profile_save));
         save.setOnClickListener(v -> save());
-        buttons.addView(save, new LinearLayout.LayoutParams((int) (150 * d), (int) (46 * d)) {{ leftMargin = rightMargin = (int) (6 * d); }});
-        if (!first) {
-            TextView cancel = button(getContext().getString(R.string.profile_cancel));
-            cancel.setOnClickListener(v -> {
-                hideKeyboard();
-                if (fromSettings) leaveToSettings();
-                else showChooser();
-            });
-            buttons.addView(cancel, new LinearLayout.LayoutParams((int) (150 * d), (int) (46 * d)) {{ leftMargin = rightMargin = (int) (6 * d); }});
-        }
-        if (!first && p != null && Profiles.list(getContext()).size() > 1) {
-            TextView del = button(getContext().getString(R.string.profile_delete));
-            del.setOnClickListener(v -> {
-                Profiles.delete(getContext(), p.id);
-                hideKeyboard();
-                if (fromSettings) leaveToSettings();
-                else showChooser();
-            });
-            buttons.addView(del, new LinearLayout.LayoutParams((int) (170 * d), (int) (46 * d)) {{ leftMargin = rightMargin = (int) (6 * d); }});
-        }
-        col.addView(buttons, lp(0, 22, 0, 0));
+        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams((int) (168 * d), (int) (36 * d));
+        saveLp.leftMargin = firstRun ? 0 : (int) (12 * d);
+        buttons.addView(save, saveLp);
+        col.addView(buttons);
         addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unclip(this);
         nameField.requestFocus();
+        revealPage(col);
+    }
+
+    private void showAvatarChooser() {
+        removeAllViews();
+        shapeChoices.clear();
+        LinearLayout col = column();
+        page = col;
+        col.setTag("avatars");
+        col.addView(label(getContext().getString(R.string.profile_icon), 30, TEXT, false), lp(0, 0, 0, 20));
+        previewHost = new FrameLayout(getContext());
+        col.addView(previewHost, new LinearLayout.LayoutParams((int) (88 * d), (int) (88 * d)));
+        refreshPreview();
+        LinearLayout grid = new LinearLayout(getContext());
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int row = 0; row < (ProfileAvatar.CHARACTERS + 4) / 5; row++) {
+            LinearLayout line = new LinearLayout(getContext());
+            line.setGravity(Gravity.CENTER);
+            for (int i = row * 5; i < Math.min(ProfileAvatar.CHARACTERS, row * 5 + 5); i++) {
+                final int index = i;
+                AvatarView choice = new AvatarView(getContext(), i, color, true);
+                choice.setFocusable(true);
+                choice.setContentDescription(i == ProfileAvatar.JAI_CHARACTER ? "Jai" : Integer.toString(i + 1));
+                choice.setOnClickListener(v -> { shape = index; refreshPreview(); refreshShapes(); });
+                choice.setOnFocusChangeListener((v, focused) -> {
+                    v.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f)
+                            .setDuration(motion ? 150L : 0L).setInterpolator(HomeTheme.EASE).start();
+                    v.invalidate();
+                });
+                shapeChoices.add(choice);
+                LinearLayout.LayoutParams choiceLp = new LinearLayout.LayoutParams((int) (58 * d), (int) (58 * d));
+                choiceLp.setMargins((int) (9 * d), (int) (5 * d), (int) (9 * d), (int) (5 * d));
+                line.addView(choice, choiceLp);
+            }
+            grid.addView(line);
+        }
+        col.addView(grid, lp(0, 16, 0, 0));
+        colorChoices = new LinearLayout(getContext());
+        colorChoices.setGravity(Gravity.CENTER);
+        for (int i = 0; i < ProfileAvatar.GRADIENTS.length; i++) {
+            final int index = i;
+            View swatch = new View(getContext());
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, ProfileAvatar.GRADIENTS[i]);
+            bg.setShape(GradientDrawable.OVAL);
+            swatch.setBackground(bg);
+            swatch.setFocusable(true);
+            swatch.setOnClickListener(v -> { color = index; refreshPreview(); refreshShapes(); });
+            swatch.setOnFocusChangeListener((v, focused) -> v.animate().scaleX(focused ? 1.15f : 1f)
+                    .scaleY(focused ? 1.15f : 1f).setDuration(motion ? 120L : 0L).start());
+            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams((int) (30 * d), (int) (30 * d));
+            swatchLp.setMargins((int) (6 * d), 0, (int) (6 * d), 0);
+            colorChoices.addView(swatch, swatchLp);
+        }
+        col.addView(colorChoices, lp(0, 16, 0, 0));
+        TextView done = button(getContext().getString(R.string.profile_done));
+        done.setOnClickListener(v -> showEditorForm());
+        LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams((int) (228 * d), (int) (36 * d));
+        doneLp.topMargin = (int) (24 * d);
+        col.addView(done, doneLp);
+        addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        unclip(this);
         refreshShapes();
+        shapeChoices.get(Math.max(0, Math.min(shape, shapeChoices.size() - 1))).requestFocus();
+        revealPage(col);
     }
 
     private void save() {
@@ -489,11 +488,14 @@ final class ProfilePicker extends FrameLayout {
 
     /** The shape choices wear the colour chosen. */
     private void refreshShapes() {
-        View shapes = page == null ? null : page.findViewWithTag("shapes");
-        if (!(shapes instanceof LinearLayout)) return;
-        LinearLayout row = (LinearLayout) shapes;
-        for (int i = 0; i < row.getChildCount(); i++) {
-            ((AvatarView) row.getChildAt(i)).set(i, color, i == shape);
+        for (int i = 0; i < shapeChoices.size(); i++) shapeChoices.get(i).set(i, color, i == shape);
+        if (colorChoices != null) {
+            boolean editable = shape != ProfileAvatar.JAI_CHARACTER;
+            colorChoices.setAlpha(editable ? 1f : .25f);
+            for (int i = 0; i < colorChoices.getChildCount(); i++) {
+                colorChoices.getChildAt(i).setFocusable(editable);
+                colorChoices.getChildAt(i).setEnabled(editable);
+            }
         }
     }
 
@@ -652,7 +654,7 @@ final class ProfilePicker extends FrameLayout {
     }
 
     private TextView button(String text) {
-        TextView b = label(text, 13, TEXT, false);
+        TextView b = label(text, 16, TEXT, false);
         b.setFocusable(true);
         b.setClickable(true);
         GradientDrawable focused = new GradientDrawable(
@@ -660,7 +662,7 @@ final class ProfilePicker extends FrameLayout {
                 new int[]{0xFFDADADA, 0xFFFFFFFF});
         focused.setCornerRadius(20 * d);
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(0xFF3A3A3A);
+        normal.setColor(HomeTheme.GRAY_500);
         normal.setCornerRadius(20 * d);
         android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focused);
