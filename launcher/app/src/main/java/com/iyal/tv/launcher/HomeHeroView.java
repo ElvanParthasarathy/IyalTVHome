@@ -188,12 +188,12 @@ final class HomeHeroView {
     private static final class CarouselIndicatorView extends View {
         private static final float UNIT_TO_DP = 0.5f;
         private static final float SPACING = 31f;
-        private static final float FIRST_CENTER = 14f;
+        private static final float FIRST_CENTER = 7f;
         private static final float ACTIVE_W = 28f;
         private static final float ACTIVE_H = 12f;
         private static final float INACTIVE_SZ = 10f;
         private static final float CORNER = 6f;
-        private static final float CANVAS_H_UNITS = 18f;
+        private static final float CANVAS_H_UNITS = 16f;
         private static final int COLOR_SELECTED = 0xFFF0F0F0;
         private static final int COLOR_UNSELECTED = 0xFF5A5A5A;
 

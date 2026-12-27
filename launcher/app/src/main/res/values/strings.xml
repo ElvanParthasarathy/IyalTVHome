@@ -199,8 +199,8 @@
     <string name="profile_title">Profiles</string>
     <string name="profile_whos">Who\'s watching?</string>
     <string name="profile_pick_edit">Choose a profile to edit</string>
-    <string name="profile_add">Add account</string>
-    <string name="manage_accounts">Manage accounts</string>
+    <string name="profile_add">Add profile</string>
+    <string name="manage_accounts">Manage profiles</string>
     <string name="account_sync_manage">Sync &amp; remove in TV Settings</string>
     <string name="account_device_settings">Device accounts &amp; sign-in</string>
     <string name="profile_edit">Edit profiles</string>

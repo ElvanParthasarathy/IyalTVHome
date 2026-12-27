@@ -111,6 +111,8 @@ final class Profiles {
         List<Profile> all = list(ctx);
         for (Profile p : all) {
             if (!p.id.equals(id)) continue;
+            // An explicit avatar edit replaces an old imported photo while keeping the profile ID.
+            if (p.shape != shape || p.color != color) photoFile(ctx, id).delete();
             p.name = clean(name);
             p.shape = shape;
             p.color = color;
