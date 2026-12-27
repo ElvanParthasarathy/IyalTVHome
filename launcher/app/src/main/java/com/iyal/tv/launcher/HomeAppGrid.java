@@ -302,8 +302,19 @@ final class HomeAppGrid {
         tv.setBackground(restBg);
         outer.addView(tv, HomeTheme.matchParent());
 
+        View bevel = new View(activity);
+        int bp = theme.dp(3.4f);
+        bevel.setBackground(new HomeTheme.BevelFrameDrawable(
+                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d, 4.0f * theme.d));
+        bevel.setAlpha(0f);
+        FrameLayout.LayoutParams bLp = HomeTheme.matchParent();
+        bLp.setMargins(-bp, -bp, -bp, -bp);
+        outer.addView(bevel, bLp);
+
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {
+            bevel.animate().cancel();
+            bevel.setAlpha(f ? 1f : 0f);
             tv.setBackground(f ? focusBg : restBg);
             v.animate().cancel();
             v.animate()
@@ -364,11 +375,20 @@ final class HomeAppGrid {
                                boolean isHomeGrid, boolean anchorLeft, CardFocusListener onFocus,
                                IntCallback onClick, IntCallback onLongClick) {
         return makeBannerCard(activity, theme, adapter, appIndex, isHomeGrid, anchorLeft,
-                anchorLeft ? STRIP_FOCUS_SCALE : 1.10f, onFocus, onClick, onLongClick);
+                anchorLeft ? STRIP_FOCUS_SCALE : 1.10f, true, onFocus, onClick, onLongClick);
     }
 
     static View makeBannerCard(Activity activity, HomeTheme theme, AppAdapter adapter, int appIndex,
                                boolean isHomeGrid, boolean anchorLeft, float centerFocusScale,
+                               CardFocusListener onFocus,
+                               IntCallback onClick, IntCallback onLongClick) {
+        return makeBannerCard(activity, theme, adapter, appIndex, isHomeGrid, anchorLeft,
+                centerFocusScale, true, onFocus, onClick, onLongClick);
+    }
+
+    static View makeBannerCard(Activity activity, HomeTheme theme, AppAdapter adapter, int appIndex,
+                               boolean isHomeGrid, boolean anchorLeft, float centerFocusScale,
+                               boolean showCardBevel,
                                CardFocusListener onFocus,
                                IntCallback onClick, IntCallback onLongClick) {
         FrameLayout outer = new FrameLayout(activity);
@@ -382,7 +402,16 @@ final class HomeAppGrid {
                 activity, theme, adapter, appIndex, HomeTheme.CARD_RADIUS_DP * theme.d);
         outer.addView(surface, HomeTheme.matchParent());
 
+        View bevel = new View(activity);
         int bp = theme.dp(3.4f);
+        bevel.setBackground(new HomeTheme.BevelFrameDrawable(
+                HomeTheme.BEVEL_OUTER_RADIUS_DP * theme.d, 4.0f * theme.d));
+        bevel.setAlpha(0f);
+        if (!showCardBevel) bevel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bLp = HomeTheme.matchParent();
+        bLp.setMargins(-bp, -bp, -bp, -bp);
+        outer.addView(bevel, bLp);
+
         final float fScale = anchorLeft ? STRIP_FOCUS_SCALE : centerFocusScale;
         final boolean pushSideways = anchorLeft || centerFocusScale < 1.2f;
         outer.setOnFocusChangeListener((v, f) -> {
@@ -390,6 +419,12 @@ final class HomeAppGrid {
             if (anchorLeft) {
                 v.setPivotX(0f);
                 v.setPivotY(v.getHeight() * 0.5f);
+            }
+            if (showCardBevel) {
+                bevel.animate().cancel();
+                bevel.animate().alpha(f ? 1f : 0f)
+                        .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                        .setInterpolator(HomeTheme.DECELERATE_1).start();
             }
             v.animate().scaleX(f ? fScale : 1f).scaleY(f ? fScale : 1f)
                     .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
@@ -446,11 +481,11 @@ final class HomeAppGrid {
     }
 
     private static void pushNeighborsLeftAnchored(ViewGroup row, View focusedChild,
-                                                  float insetPx, float rightPushPx) {
+                                                  float bevelPadPx, float rightPushPx) {
         int idx = row.indexOfChild(focusedChild);
         if (idx < 0) return;
         for (int i = 0; i < row.getChildCount(); i++) {
-            float tx = i < idx ? 0f : (i == idx ? insetPx : rightPushPx);
+            float tx = i < idx ? 0f : (i == idx ? bevelPadPx : rightPushPx);
             row.getChildAt(i).animate().translationX(tx).setDuration(280)
                     .setInterpolator(HomeTheme.AUTO_EXPAND_EASE).start();
         }

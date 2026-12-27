@@ -60,16 +60,19 @@ final class HomeTheme {
     static final int DOCK_HEIGHT_DP = 40;
     static final int PINNED_W_DP = 72;
     static final int PINNED_H_DP = 40;
-    static final int PINNED_GAP_DP = 8;
+    static final int PINNED_GAP_DP = 4;
     static final int PINNED_COUNT = 6;
-    static final int DOCK_PINNED_COUNT = 5;
+    static final int DOCK_PINNED_COUNT = PINNED_COUNT;
     static final int GRID_COLS = 5;
     static final int GRID_GAP_DP = 12;
     static final int YAG_GAP_DP = 10;
     static final float PINNED_RADIUS_DP = 8.0f;
     static final float CARD_RADIUS_DP = 8.0f;
     static final float STRIP_RADIUS_DP = 12f;
+    static final float BEVEL_OUTER_RADIUS_DP = CARD_RADIUS_DP + 1.5f;
     static final float SETTINGS_CARD_RADIUS_DP = CARD_RADIUS_DP;
+    static final float SETTINGS_BEVEL_RADIUS_DP = BEVEL_OUTER_RADIUS_DP;
+    static final float EXPANDING_BEVEL_OUTER_RADIUS_DP = 13.0f;
     static final int HERO_DOTS_Y_DP = 235;
     static final int PROFILE_AVATAR_DP = 104;
     static final int PROFILE_PLATE_DP = 124;
@@ -338,5 +341,79 @@ final class HomeTheme {
                 },
                 new float[]{0f, 0.24f, 0.42f, 0.50f, 0.58f, 0.76f, 1f},
                 Shader.TileMode.CLAMP);
+    }
+
+    /** Brushed metallic bevel frame cached once into a Bitmap per card size. */
+    static final class BevelFrameDrawable extends Drawable {
+        private final float radius;
+        private final float stroke;
+        private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private Bitmap cache;
+        private int cw, ch;
+
+        BevelFrameDrawable(float radius, float stroke) {
+            this.radius = radius;
+            this.stroke = stroke;
+        }
+
+        @Override
+        protected void onBoundsChange(Rect b) {
+            super.onBoundsChange(b);
+            int w = b.width(), h = b.height();
+            if (w <= 0 || h <= 0) return;
+            if (cache != null && cw == w && ch == h) return;
+            if (cache != null) cache.recycle();
+            cw = w;
+            ch = h;
+            cache = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(cache);
+
+            Paint sh1 = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sh1.setStyle(Paint.Style.STROKE);
+            sh1.setColor(0x2A000000);
+            sh1.setStrokeWidth(stroke * 1.45f);
+            Paint sh2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sh2.setStyle(Paint.Style.STROKE);
+            sh2.setColor(0x18000000);
+            sh2.setStrokeWidth(stroke * 2.1f);
+            Paint sh3 = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sh3.setStyle(Paint.Style.STROKE);
+            sh3.setColor(0x0B000000);
+            sh3.setStrokeWidth(stroke * 2.8f);
+            Paint bevel = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bevel.setStyle(Paint.Style.STROKE);
+            bevel.setStrokeWidth(stroke);
+
+            float half = stroke * 0.5f;
+            float dy = stroke * 0.35f;
+            RectF bevelR = new RectF(half, half, w - half, h - half);
+            RectF r1 = new RectF(half, half + dy, w - half, h - half + dy);
+            RectF r2 = new RectF(half, half + dy * 1.6f, w - half, h - half + dy * 1.6f);
+            RectF r3 = new RectF(half, half + dy * 2.2f, w - half, h - half + dy * 2.2f);
+            Path innerCut = new Path();
+            innerCut.addRoundRect(
+                    stroke * 0.9f, stroke * 0.9f,
+                    w - stroke * 0.9f, h - stroke * 0.9f,
+                    Math.max(1f, radius - stroke * 0.7f), Math.max(1f, radius - stroke * 0.7f),
+                    Path.Direction.CW);
+            bevel.setShader(createBevelShader(0f, 0f, w, h));
+
+            int sc = c.save();
+            c.clipOutPath(innerCut);
+            c.drawRoundRect(r3, radius + stroke * 0.5f, radius + stroke * 0.5f, sh3);
+            c.drawRoundRect(r2, radius + stroke * 0.35f, radius + stroke * 0.35f, sh2);
+            c.drawRoundRect(r1, radius + stroke * 0.2f, radius + stroke * 0.2f, sh1);
+            c.restoreToCount(sc);
+            c.drawRoundRect(bevelR, radius, radius, bevel);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (cache != null) canvas.drawBitmap(cache, getBounds().left, getBounds().top, bmpPaint);
+        }
+
+        @Override public void setAlpha(int alpha) { bmpPaint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { bmpPaint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

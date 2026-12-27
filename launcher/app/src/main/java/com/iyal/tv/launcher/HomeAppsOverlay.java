@@ -43,6 +43,7 @@ final class HomeAppsOverlay {
     private final Callbacks callbacks;
     private final FrameLayout root;
 
+    private static final float BEVEL_SHADOW_PAD_DP = 20f;
     private static final float HOME_STRIP_SHIFT_DP = 9.75f;
     private static final float HOME_ACTION_TUCK_DP = 38.0f;
     private static final float ACTION_REST_TOP_DP = 224f;
@@ -380,7 +381,7 @@ final class HomeAppsOverlay {
         // 2. EXACT Fire TV "Your Apps & Games" screen (from ftv_apps.xml + ftv_apps.png + ftv_yag_scroll.mp4):
         //    - Background #1A1A1A flat -> 105.5dp bottom fade scrim (#000A0A0A -> #F00B0C0B)
         //    - FIXED centered title 30sp Light/Regular, #F0F0F0, top=34dp
-        //    - FIXED 6-col pinned tray (#2A2A2A, radius 4.5dp, pad 26dp ALL sides) at top=96dp
+        //    - FIXED 6-col pinned tray (#2A2A2A, radius 17dp, pad 26dp ALL sides) at top=96dp
         //    - ONLY overflow rows below the pinned tray scroll vertically inside fullGridScroll
         //    - Tiles 131.5x74dp (16:9), H=4dp, V=4dp, centered focus scale=1.32x
         //    - Centered bottom hint at bottomMargin=29dp over the fade scrim
@@ -907,7 +908,7 @@ final class HomeAppsOverlay {
         int yagTileW = (yagAvailW - yagGap * (yagCols - 1)) / yagCols;
         int yagTileH = Math.round(yagTileW * 9f / 16f);
 
-        // Top rounded pinned dock tray (#2A2A2A, radius 4.5dp, pad 26dp all sides) — FIXED above scrolling rows
+        // Top rounded pinned dock tray (#2A2A2A, radius 17dp, pad 26dp all sides) — FIXED above scrolling rows
         int pinnedCount = Math.min(yagCols, total);
         if (pinnedCount > 0) {
             LinearLayout tray = new LinearLayout(activity);
@@ -1020,7 +1021,24 @@ final class HomeAppsOverlay {
                 activity, theme, adapter, appIdx, HomeTheme.STRIP_RADIUS_DP * theme.d);
         outer.addView(surface, HomeTheme.matchParent());
 
-        stripExpander.add(outer, surface);
+        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
+        int outerW = stripExpander.outerW();
+        int outerH = stripExpander.outerH();
+        int expandTop = (outerH - stripExpander.tileH()) / 2;
+        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = stripExpander.createBevelDrawable(
+                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeExpandingStrip.BEVEL_DP * theme.d,
+                shadowPad);
+        View bevelView = new View(activity);
+        bevelView.setBackground(bevelDrawable);
+        bevelView.setAlpha(0f);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
+        bLp.leftMargin = -shadowPad;
+        bLp.topMargin = -expandTop - shadowPad;
+        outer.addView(bevelView, bLp);
+
+        stripExpander.add(outer, surface, bevelView, bevelDrawable);
 
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {
@@ -1141,7 +1159,24 @@ final class HomeAppsOverlay {
         surface.addView(tv, HomeTheme.matchParent());
         outer.addView(surface, HomeTheme.matchParent());
 
-        actionExpander.add(outer, surface);
+        int shadowPad = theme.dp(BEVEL_SHADOW_PAD_DP);
+        int outerW = actionExpander.outerW();
+        int outerH = actionExpander.outerH();
+        int expandTop = (outerH - actionExpander.tileH()) / 2;
+        HomeExpandingStrip.LiveBevelDrawable bevelDrawable = actionExpander.createBevelDrawable(
+                HomeTheme.EXPANDING_BEVEL_OUTER_RADIUS_DP * theme.d,
+                HomeExpandingStrip.BEVEL_DP * theme.d,
+                shadowPad);
+        View bevelView = new View(activity);
+        bevelView.setBackground(bevelDrawable);
+        bevelView.setAlpha(0f);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                outerW + shadowPad * 2, outerH + shadowPad * 2, Gravity.TOP | Gravity.START);
+        bLp.leftMargin = -shadowPad;
+        bLp.topMargin = -expandTop - shadowPad;
+        outer.addView(bevelView, bLp);
+
+        actionExpander.add(outer, surface, bevelView, bevelDrawable);
 
         LinearInterpolator linear = new LinearInterpolator();
         outer.setOnFocusChangeListener((v, f) -> {

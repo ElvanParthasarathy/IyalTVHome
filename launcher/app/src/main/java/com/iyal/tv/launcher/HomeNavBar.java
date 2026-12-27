@@ -192,6 +192,14 @@ final class HomeNavBar {
         bar.addView(btBtn);
         leftIcons.add(btBtn);
 
+        // Share the absent Inputs slot across shortcuts, keeping both ends anchored.
+        if (inputsBtn == null) {
+            int extra = theme.dp(HomeTheme.DOCK_HEIGHT_DP + HomeTheme.NAV_ITEM_SPACING_DP);
+            for (int i = 0; i < leftIcons.size(); i++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftIcons.get(i).getLayoutParams();
+                lp.setMarginEnd(lp.getMarginEnd() + (i + 1) * extra / leftIcons.size() - i * extra / leftIcons.size());
+            }
+        }
         bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
 
         pinnedRow = new LinearLayout(activity);
