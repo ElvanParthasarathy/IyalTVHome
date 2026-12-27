@@ -4328,8 +4328,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * the TV's Settings opens instead.
      */
     private Intent pairingIntent() {
-        Intent pair = new Intent("com.google.android.intent.action.CONNECT_INPUT");
-        if (getPackageManager().resolveActivity(pair, 0) != null) return pair;
+        for (String action : new String[]{"com.google.android.intent.action.CONNECT_INPUT",
+                Settings.ACTION_BLUETOOTH_SETTINGS, "android.settings.CONTROLLERS_SETTINGS"}) {
+            Intent pair = new Intent(action);
+            ResolveInfo resolved = getPackageManager().resolveActivity(pair, PackageManager.MATCH_DEFAULT_ONLY);
+            if (resolved != null && !resolved.activityInfo.name.contains("CTSDummy")) return pair;
+        }
         return systemIntent(Settings.ACTION_SETTINGS);
     }
 
