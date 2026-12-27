@@ -546,21 +546,38 @@ final class HomeAppsOverlay {
         actionsFocused = false;
         focusedActionCard = null;
         actionExpander.clearFocus(true);
-        scrollActionsTo(0);
         actionSpring.animateTo(0f);
         View t = restoreFocusTarget();
         if (t != null) t.requestFocus();
     }
 
+    void saveActionScroll() {
+        actionsFocused = false;
+        focusedActionCard = null;
+        actionProgress = 0f;
+        actionExpander.clearFocus(false);
+        actionSpring.snapTo(0f);
+        int pos = lastActionWasMyApps ? 0 : 1;
+        int restX = actionExpander.baseLeft(pos);
+        targetActionScrollX = restX;
+        if (actionScroller.target() != restX) {
+            actionScroller.scrollTo(restX, true);
+        }
+        applyCombinedTransforms();
+        callbacks.onActionScroll(0f);
+    }
+
     void resetActionScroll() {
         actionsFocused = false;
         focusedActionCard = null;
+        lastActionWasMyApps = true;
         actionProgress = 0f;
         targetActionScrollX = 0;
         actionScroller.snapTo(0);
         actionLeftPeekDim.setAlpha(0f);
         actionExpander.clearFocus(false);
         actionSpring.snapTo(0f);
+        syncStripDownTarget();
         applyCombinedTransforms();
         callbacks.onActionScroll(0f);
     }
@@ -1077,7 +1094,6 @@ final class HomeAppsOverlay {
                 if (actionsFocused || actionSpring.target() > 0.5f) {
                     actionsFocused = false;
                     actionExpander.clearFocus(true);
-                    scrollActionsTo(0);
                     actionSpring.animateTo(0f);
                 }
                 if (myAppsCard != null) myAppsCard.setNextFocusUpId(v.getId());
@@ -1374,9 +1390,10 @@ final class HomeAppsOverlay {
         lastAppIndex = index;
         HomeContextRow.Action action = index < 0 ? contextShelf.actions.get(-index - 1) : null;
         String label = action == null ? adapter.labelAt(index) : action.title;
-        Drawable art = action == null ? adapter.homeBannerAt(index) : activity.getDrawable(action.icon).mutate();
-        if (action != null) art.setTint(HomeTheme.GRAY_50);
-        miniHint.setText(action == null ? hintText(isTamil) : "");
+        Drawable art = action == null ? adapter.homeBannerAt(index)
+                : (action.artwork != null ? action.artwork : activity.getDrawable(action.icon).mutate());
+        if (action != null && action.artwork == null) art.setTint(HomeTheme.GRAY_50);
+        miniHint.setText(action == null ? hintText(isTamil) : (action.hint != null ? action.hint : ""));
 
         miniTitle.animate().cancel();
         artPreview.animate().cancel();

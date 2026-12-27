@@ -178,6 +178,8 @@
     <string name="profile_pick_edit">மாற்ற ஒருவரைத் தேர்ந்தெடு</string>
     <string name="profile_add">கணக்கு சேர்</string>
     <string name="manage_accounts">கணக்குகளை நிர்வகி</string>
+    <string name="account_sync_manage">டிவி அமைப்புகளில் ஒத்திசை &amp; நீக்கு</string>
+    <string name="account_device_settings">சாதனக் கணக்குகள் &amp; உள்நுழைவு</string>
     <string name="profile_edit">பயனர்களை மாற்று</string>
     <string name="profile_done">முடிந்தது</string>
     <string name="profile_first">உங்கள் பெயர் என்ன?</string>

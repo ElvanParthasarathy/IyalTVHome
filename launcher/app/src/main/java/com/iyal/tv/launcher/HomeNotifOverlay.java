@@ -52,6 +52,7 @@ final class HomeNotifOverlay {
         int sidePad = theme.dp(HomeTheme.SIDE_PAD_DP);
 
         root = new FrameLayout(activity);
+        root.setBackgroundColor(HomeTheme.BG_BASE);
         root.setClipChildren(false);
         root.setClipToPadding(false);
         root.setVisibility(View.GONE);
@@ -59,7 +60,7 @@ final class HomeNotifOverlay {
 
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setPadding(0, theme.dp(20), 0, theme.dp(20));
+        shell.setPadding(0, theme.dp(34), 0, theme.dp(24));
         shell.setClipChildren(false);
         root.addView(shell, HomeTheme.matchParent());
 
@@ -69,8 +70,8 @@ final class HomeNotifOverlay {
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         countLabel = new TextView(activity);
-        countLabel.setTextColor(0xB3DADADA);
-        countLabel.setTextSize(14f);
+        countLabel.setTextColor(HomeTheme.GRAY_50);
+        countLabel.setTextSize(28f);
         countLabel.setTypeface(theme.fontMedium);
         header.addView(countLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -157,7 +158,7 @@ final class HomeNotifOverlay {
     }
 
     void applyFloat(float progress) {
-        root.setTranslationY((1f - progress) * restOffset);
+        root.setTranslationY(0f);
     }
 
     void syncLocale(boolean isTamil) {

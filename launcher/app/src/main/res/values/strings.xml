@@ -201,6 +201,8 @@
     <string name="profile_pick_edit">Choose a profile to edit</string>
     <string name="profile_add">Add account</string>
     <string name="manage_accounts">Manage accounts</string>
+    <string name="account_sync_manage">Sync &amp; remove in TV Settings</string>
+    <string name="account_device_settings">Device accounts &amp; sign-in</string>
     <string name="profile_edit">Edit profiles</string>
     <string name="profile_done">Done</string>
     <string name="profile_first">What\'s your name?</string>

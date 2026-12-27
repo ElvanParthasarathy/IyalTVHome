@@ -18,11 +18,19 @@ final class HomeContextRow {
     static final class Action {
         final int icon;
         final String title;
+        final String hint;
+        final android.graphics.drawable.Drawable artwork;
         final Runnable run;
 
         Action(int icon, String title, Runnable run) {
+            this(icon, title, null, null, run);
+        }
+
+        Action(int icon, String title, String hint, android.graphics.drawable.Drawable artwork, Runnable run) {
             this.icon = icon;
             this.title = title;
+            this.hint = hint;
+            this.artwork = artwork;
             this.run = run;
         }
     }
@@ -33,7 +41,11 @@ final class HomeContextRow {
         final ArrayList<Action> actions = new ArrayList<>();
 
         void action(int icon, String title, Runnable run) {
-            actions.add(new Action(icon, title, run));
+            action(icon, title, null, null, run);
+        }
+
+        void action(int icon, String title, String hint, android.graphics.drawable.Drawable artwork, Runnable run) {
+            actions.add(new Action(icon, title, hint, artwork, run));
             // Positive and zero keys are adapter positions. Negative keys are local actions.
             order.add(-actions.size());
         }
@@ -65,6 +77,15 @@ final class HomeContextRow {
             HomeShell.NetworkState state = actions.networkState();
             shelf.heading = state != null && !TextUtils.isEmpty(state.label) ? state.label : "Wi-Fi";
             shelf.action(R.drawable.ic_tile_network, ta ? "பிணைய அமைப்புகள்" : "Network settings", actions::onNetwork);
+        } else if (tab == dock.inputsBtn()) {
+            shelf.heading = ta ? "உள்ளீடுகள்" : "Inputs";
+            for (HomeInputsPane.InputEntry entry : actions.listInputs()) {
+                shelf.action(entry.iconRes, entry.label,
+                        HomeInputsPane.buildHint(entry, ta), entry.artwork, entry.action);
+            }
+            if (shelf.actions.isEmpty()) {
+                shelf.action(R.drawable.ic_inputs_nav, ta ? "உள்ளீடுகள்" : "Inputs", null, null, actions::onInputs);
+            }
         } else if (tab == dock.btBtn()) {
             shelf.heading = ta ? "ஒலி மற்றும் இணைப்புகள்" : "Sound and connections";
             shelf.action(R.drawable.ic_tile_audio, activity.getString(R.string.audio_output), actions::onAudioOutput);

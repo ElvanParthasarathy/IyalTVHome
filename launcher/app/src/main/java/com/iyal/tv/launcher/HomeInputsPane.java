@@ -403,6 +403,10 @@ final class HomeInputsPane {
     }
 
     private String buildHint(InputEntry entry) {
+        return buildHint(entry, isTamil);
+    }
+
+    static String buildHint(InputEntry entry, boolean isTamil) {
         String switchHint = isTamil ? "மாற்ற OK அழுத்தவும்" : "Press OK to switch";
         if (entry.categoryLabel != null && !entry.categoryLabel.isEmpty()) {
             if (entry.subtitle != null && !entry.subtitle.isEmpty()) {

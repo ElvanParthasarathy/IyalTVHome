@@ -38,6 +38,7 @@ final class ProfilePicker extends FrameLayout {
     private static final int BG = 0xFF121212, TEXT = 0xFFF0F0F0, DIM = 0xFFC2C2C2, ACCENT = 0xFFF0F0F0;
     private final Listener listener;
     private final Runnable onAddGoogleAccount;
+    private Runnable onManageAccounts;
     private final float d;
     private boolean editMode;
     /** Editor state. */
@@ -215,27 +216,8 @@ final class ProfilePicker extends FrameLayout {
 
         TextView pill = button(getContext().getString(R.string.manage_accounts));
         pill.setOnClickListener(v -> {
-            String[][] targets = {
-                    {"com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity"},
-                    {"com.android.tv.settings", "com.android.tv.settings.accounts.AccountsActivity"},
-            };
-            for (String[] t : targets) {
-                try {
-                    getContext().startActivity(new android.content.Intent()
-                            .setClassName(t[0], t[1])
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-                    return;
-                } catch (Exception ignored) {}
-            }
-            try {
-                getContext().startActivity(new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored) {
-                try {
-                    getContext().startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (Exception ignored2) {}
-            }
+            if (onManageAccounts != null) onManageAccounts.run();
+            else openSystemAccounts(getContext());
         });
         pill.setPadding((int) (24 * d), 0, (int) (24 * d), 0);
         pill.setMinWidth((int) (228 * d));
@@ -773,5 +755,68 @@ final class ProfilePicker extends FrameLayout {
                 canvas.drawCircle(b.centerX(), b.centerY(), Math.min(b.width(), b.height()) / 2f - 1.5f * d, paint);
             }
         }
+    }
+
+    void setOnManageAccounts(Runnable r) {
+        this.onManageAccounts = r;
+    }
+
+    static void openAccountSync(Context ctx, String email) {
+        if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED && email != null && !email.isEmpty()) {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            android.content.Intent accountSync = new android.content.Intent()
+                    .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity")
+                    .putExtra("account", new android.accounts.Account(email, "com.google"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (pm.resolveActivity(accountSync, 0) != null) {
+                try {
+                    ctx.startActivity(accountSync);
+                    return;
+                } catch (Exception ignored) {}
+            }
+        }
+        openSystemAccounts(ctx);
+    }
+
+    static void openSystemAccounts(Context ctx) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        android.content.Intent accounts = new android.content.Intent()
+                .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountsActivity")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pm.resolveActivity(accounts, 0) != null) {
+            try {
+                ctx.startActivity(accounts);
+                return;
+            } catch (Exception ignored) {}
+        }
+        android.content.Intent sync = new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pm.resolveActivity(sync, 0) != null) {
+            try {
+                ctx.startActivity(sync);
+                return;
+            } catch (Exception ignored) {}
+        }
+        // Mi TV (Android 9) lacks AccountsActivity and ACTION_SYNC_SETTINGS; AccountSyncActivity crashes
+        // with NPE if started without a valid parcelable Account extra.
+        if (BuildConfig.GOOGLE_ACCOUNTS_ENABLED) {
+            try {
+                android.accounts.Account[] google = android.accounts.AccountManager.get(ctx).getAccountsByType("com.google");
+                if (google != null && google.length > 0) {
+                    android.content.Intent accountSync = new android.content.Intent()
+                            .setClassName("com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity")
+                            .putExtra("account", google[0])
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (pm.resolveActivity(accountSync, 0) != null) {
+                        ctx.startActivity(accountSync);
+                        return;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            ctx.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {}
     }
 }

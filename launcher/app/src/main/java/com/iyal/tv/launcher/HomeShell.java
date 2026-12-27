@@ -220,6 +220,9 @@ final class HomeShell {
                 // Hiding a focused pane can give Android's first dock child temporary
                 // focus. It must not schedule a Profile transition over the new pane.
                 if (mode == Mode.NOTIFICATIONS) return;
+                if (lastDockFocus != null && lastDockFocus != btn) {
+                    appsOverlay.resetActionScroll();
+                }
                 lastDockFocus = btn;
                 if ("more".equals(kind) && mode == Mode.APPS && !appsFromHome) {
                     navBar.setMoreAppsSelected(true);
@@ -230,8 +233,6 @@ final class HomeShell {
                     scheduleMode(Mode.PROFILE);
                 } else if ("settings".equals(kind)) {
                     scheduleMode(Mode.SETTINGS);
-                } else if ("inputs".equals(kind) && actions.hasInputs()) {
-                    scheduleMode(Mode.INPUTS);
                 } else {
                     scheduleMode(Mode.HOME);
                 }
@@ -250,15 +251,8 @@ final class HomeShell {
             }
             @Override public void onInputsClicked() {
                 if (actions.hasInputs()) {
-                    inputsPane.rebuild(navBar.inputsBtn(), isTamil);
-                    if (inputsPane.firstTile() != null) {
-                        setMode(Mode.INPUTS, true);
-                        root.post(() -> {
-                            View t = inputsPane.firstTile();
-                            if (t != null) t.requestFocus();
-                        });
-                        return;
-                    }
+                    enterShelf();
+                    return;
                 }
                 actions.onInputs();
             }
@@ -285,6 +279,9 @@ final class HomeShell {
             }
             @Override public void onPinnedFocused(int appIndex, View tile) {
                 if (mode == Mode.NOTIFICATIONS) return;
+                if (lastDockFocus != null && lastDockFocus != tile) {
+                    appsOverlay.resetActionScroll();
+                }
                 lastDockFocus = tile;
                 appsOverlay.fadeSpotlightOut();
                 scheduleMode(Mode.HOME);
@@ -303,7 +300,7 @@ final class HomeShell {
         settingsPane.rebuild(isTamil, navBar.settingsBtn());
         if (actions.hasInputs()) inputsPane.rebuild(navBar.inputsBtn(), isTamil);
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
-                inputsPane.firstTile(), appsOverlay.firstStripTile());
+                null, appsOverlay.firstStripTile());
         root.post(() -> navBar.slideSpotlightTo(navBar.homeBtn(), 1f, false));
 
         profilePane.setActive(false);
@@ -343,7 +340,6 @@ final class HomeShell {
                     @Override public void onOpenSystemAction(String action) { actions.onSystemAction(action); }
                 });
         FrameLayout.LayoutParams nfLp = HomeTheme.matchParent();
-        nfLp.topMargin = theme.dp(HomeTheme.NAV_PILL_BOTTOM_DP);
         root.addView(notifOverlay.view(), nfLp);
 
         notifOverlay.setActive(false);
@@ -410,7 +406,8 @@ final class HomeShell {
     private boolean appTab(View tab) {
         return tab != null && (tab == navBar.homeBtn() || tab == navBar.recentBtn()
                 || tab == navBar.moreAppsBtn() || tab == navBar.wifiBtn()
-                || tab == navBar.btBtn() || navBar.pinnedIndexOf(tab) >= 0);
+                || tab == navBar.inputsBtn() || tab == navBar.btBtn()
+                || navBar.pinnedIndexOf(tab) >= 0);
     }
 
     private void enterShelf() {
@@ -526,10 +523,6 @@ final class HomeShell {
                             if (mode != Mode.SETTINGS) setMode(Mode.SETTINGS, true);
                             playNavSound(code);
                             settingsPane.firstTile().requestFocus();
-                        } else if (navBar.inputsBtn() != null && cur == navBar.inputsBtn() && inputsPane.firstTile() != null) {
-                            if (mode != Mode.INPUTS) setMode(Mode.INPUTS, true);
-                            playNavSound(code);
-                            inputsPane.firstTile().requestFocus();
                         } else if (mode == Mode.APPS && cur == navBar.moreAppsBtn()) {
                             View restore = appsOverlay.restoreFocusTarget();
                             if (restore != null && restore.requestFocus()) playNavSound(code);
@@ -550,8 +543,9 @@ final class HomeShell {
                                         ? lastDockFocus : navBar.homeBtn())
                                     : navBar.moreAppsBtn();
                             playNavSound(code);
-                            setMode(Mode.HOME, true);
+                            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
                             target.requestFocus();
+                            setMode(Mode.HOME, true);
                         }
                         return true;
                     }
@@ -644,13 +638,12 @@ final class HomeShell {
                 appsOverlay.exitActionsToStrip();
                 return true;
             }
-            appsOverlay.resetActionScroll();
+            appsOverlay.saveActionScroll();
+            View target = (appsFromHome && lastDockFocus != null && lastDockFocus.isAttachedToWindow())
+                    ? lastDockFocus : navBar.moreAppsBtn();
+            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            target.requestFocus();
             setMode(Mode.HOME, true);
-            if (appsFromHome && lastDockFocus != null && lastDockFocus.isAttachedToWindow()) {
-                lastDockFocus.requestFocus();
-            } else {
-                navBar.moreAppsBtn().requestFocus();
-            }
             return true;
         }
         if (mode == Mode.SETTINGS || mode == Mode.INPUTS || mode == Mode.NOTIFICATIONS) {
@@ -689,7 +682,7 @@ final class HomeShell {
         if (actions.hasInputs()) inputsPane.rebuild(navBar.inputsBtn(), isTamil);
         else inputsPane.syncLocale(isTamil);
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
-                inputsPane.firstTile(), appsOverlay.firstStripTile());
+                null, appsOverlay.firstStripTile());
         if (mode == Mode.PROFILE) profilePane.rebuild(navBar.profileBtn(), isTamil);
         if (hero.hasSection()) {
             String title;
@@ -750,7 +743,7 @@ final class HomeShell {
         hero.rebuildDots(navBar.dotCount(), preserveSection ? hero.lastDotIndex() :
                 navBar.leftCount() + Math.min(focusedAppIndex, Math.max(0, Math.min(HomeTheme.DOCK_PINNED_COUNT, adapter.appCount()) - 1)));
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
-                inputsPane.firstTile(), appsOverlay.firstStripTile());
+                null, appsOverlay.firstStripTile());
 
         if (!preserveSection) {
             if (adapter.appCount() > 0) {
@@ -851,7 +844,8 @@ final class HomeShell {
         appsOverlay.view().animate().cancel();
 
         // Hide all inline panes when switching modes (target mode below re-enables its own).
-        navBar.setInputsSelected(next == Mode.INPUTS);
+        navBar.setInputsSelected(next == Mode.INPUTS
+                || (next == Mode.APPS && appsFromHome && lastDockFocus == navBar.inputsBtn()));
         if (next != Mode.NOTIFICATIONS) {
             notifOverlay.setActive(false);
             notifOverlay.view().setVisibility(View.GONE);
@@ -861,7 +855,7 @@ final class HomeShell {
             if (prev == Mode.APPS && appsOverlay.view().getVisibility() == View.VISIBLE) {
                 appsOverlay.saveScroll();
             }
-            appsOverlay.resetActionScroll();
+            appsOverlay.saveActionScroll();
             navBar.applyActionsScroll(0f);
             navBar.view().setVisibility(View.VISIBLE);
             navBar.setLabelsEnabled(true);
@@ -910,6 +904,7 @@ final class HomeShell {
         } else if (next == Mode.PROFILE) {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
+            navBar.view().setVisibility(View.VISIBLE);
             navBar.setLabelsEnabled(false);
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
@@ -936,6 +931,7 @@ final class HomeShell {
         } else if (next == Mode.SETTINGS) {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
+            navBar.view().setVisibility(View.VISIBLE);
             navBar.setLabelsEnabled(false);
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
@@ -961,6 +957,7 @@ final class HomeShell {
         } else if (next == Mode.INPUTS) {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
+            navBar.view().setVisibility(View.VISIBLE);
             navBar.setLabelsEnabled(true);
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
@@ -987,6 +984,7 @@ final class HomeShell {
         } else if (next == Mode.NOTIFICATIONS) {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
+            navBar.view().setVisibility(View.GONE);
             navBar.setLabelsEnabled(false);
             navBar.view().setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             navBar.setMoreAppsSelected(false);

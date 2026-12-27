@@ -182,6 +182,7 @@ final class LauncherSettingsPanel extends LinearLayout {
             {R.string.about_title, R.drawable.ic_tile_about, R.string.about_hint},
             {R.string.language_label, R.drawable.ic_tile_globe, R.string.language_hint},
             {R.string.profile_manage_title, R.drawable.ic_tile_account, R.string.profiles_hint},
+            {R.string.manage_accounts, R.drawable.ic_tile_account, R.string.profiles_hint},
             {R.string.audio_output, R.drawable.ic_tile_audio, R.string.audio_hint},
             {R.string.remap_title, R.drawable.ic_tile_remote_control, R.string.remap_add_hint},
         };

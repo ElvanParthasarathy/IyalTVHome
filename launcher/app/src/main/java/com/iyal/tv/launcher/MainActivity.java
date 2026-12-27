@@ -656,7 +656,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     }
                 }
                 @Override public void onAddAccount() { openSystemAddAccount(); }
-                @Override public void onManageAccounts() { openSystemAccounts(); }
+                @Override public void onManageAccounts() {
+                    panelOpener = getCurrentFocus();
+                    openSettingsSubpage(HomeShell.SUB_PROFILES);
+                }
                 @Override public void onNetwork() { panelOpener = getCurrentFocus(); openNetworkPill(); }
                 @Override public HomeShell.NetworkState networkState() { return readHomeNetworkState(); }
                 @Override public void onAudioOutput() {
@@ -3534,7 +3537,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 title = getString(R.string.audio_output);
                 break;
             case HomeShell.SUB_REMAP:    title = getString(R.string.remap_title); break;
-            case HomeShell.SUB_PROFILES: title = getString(R.string.profile_manage_title); break;
+            case HomeShell.SUB_PROFILES: title = getString(R.string.manage_accounts); break;
             case HomeShell.SUB_LANGUAGE: title = getString(R.string.language_label); break;
             case HomeShell.SUB_UPDATE:   title = getString(R.string.about_update_title); break;
             case HomeShell.SUB_ABOUT:    title = getString(R.string.about_title); break;
@@ -4043,6 +4046,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 });
             }).start();
         }, () -> openSystemAddAccount());
+        profilePicker.setOnManageAccounts(() -> {
+            final ProfilePicker picker = profilePicker;
+            if (picker == null) return;
+            root.setDescendantFocusability(focusability);
+            host.removeView(picker);
+            profilePicker = null;
+            root.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    panelOpener = getCurrentFocus();
+                    if (homeShell != null) openSettingsSubpage(HomeShell.SUB_PROFILES);
+                    else showSettingsPanel(profilesRowIndex, false, true);
+                }
+            });
+        });
         host.addView(profilePicker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (editor) profilePicker.startEdit(target);
         else profilePicker.start(atLaunch);
@@ -4074,21 +4091,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         LinearLayout rows = panel.findViewById(R.id.rows);
         final int h = Math.round(64 * density);
         if (pageReturnIndex >= 0) profilesSettingsIndex = pageReturnIndex;
-        ((SidePopup) popup).backHandler = () -> {
+        if (((SidePopup) popup).directTitle == null) {
+            ((SidePopup) popup).backHandler = () -> {
+                ((SidePopup) popup).backHandler = null;
+                pageReturnIndex = profilesSettingsIndex;
+                swapPanelContent(panel, getString(R.string.settings), false, () -> fillSettingsRows(panel, popup));
+            };
+        } else {
             ((SidePopup) popup).backHandler = null;
-            pageReturnIndex = profilesSettingsIndex;
-            swapPanelContent(panel, getString(R.string.settings), false, () -> fillSettingsRows(panel, popup));
-        };
+        }
         Profiles.syncGoogleAccounts(this);
         Profiles.Profile active = Profiles.active(this);
         for (Profiles.Profile p : Profiles.list(this)) {
             View row = addMenuRow(rows, popup, R.drawable.ic_menu_person, p.name, () -> {
-                if (active == null || !active.id.equals(p.id)) {
-                    Profiles.setActive(this, p.id);
-                    Profiles.markChosen(this);
-                    recreate();
-                }
-            }, true);
+                pageReturnIndex = -1;
+                swapPanelContent(panel, p.name, true, () -> fillProfileActions(panel, popup, p));
+            }, false);
             ImageView icon = row.findViewById(R.id.icon);
             icon.setImageTintList(null);
             icon.setImageDrawable(Profiles.loadAvatarDrawable(this, p, (int) (44 * density)));
@@ -4102,6 +4120,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> openSystemAddAccount());
         add.getLayoutParams().height = h;
+        View device = addMenuRow(rows, popup, R.drawable.ic_tile_system, getString(R.string.account_device_settings), () -> ProfilePicker.openSystemAccounts(this));
+        device.getLayoutParams().height = h;
     }
 
     @Override
@@ -4172,23 +4192,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void openSystemAccounts() {
-        String[][] targets = {
-                {"com.android.tv.settings", "com.android.tv.settings.accounts.AccountSyncActivity"},
-                {"com.android.tv.settings", "com.android.tv.settings.accounts.AccountsActivity"},
-        };
-        for (String[] t : targets) {
-            try {
-                startActivity(new Intent().setClassName(t[0], t[1]).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            } catch (Exception ignored) {}
-        }
-        try {
-            startActivity(new Intent(Settings.ACTION_SYNC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception ignored) {
-            try {
-                startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored2) {}
-        }
+        ProfilePicker.openSystemAccounts(this);
     }
 
     private void openSystemAddAccount() {
@@ -4249,13 +4253,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final int h = Math.round(64 * density);
         final Runnable backToList = () -> {
             pageReturnIndex = -1;
-            swapPanelContent(panel, getString(R.string.profile_manage_title), false, () -> fillProfileRows(panel, popup));
+            CharSequence parentTitle = ((SidePopup) popup).directTitle;
+            swapPanelContent(panel, parentTitle != null ? parentTitle.toString() : getString(R.string.manage_accounts),
+                    false, () -> fillProfileRows(panel, popup));
         };
         ((SidePopup) popup).backHandler = backToList;
         Profiles.Profile active = Profiles.active(this);
         boolean isActive = active != null && active.id.equals(p.id);
+        String email = p.id.startsWith("google:") ? p.id.substring("google:".length()) : "";
         if (!isActive) {
             addMenuRow(rows, popup, R.drawable.ic_menu_person, getString(R.string.profile_switch_to, p.name), () -> switchProfile(p))
+                    .getLayoutParams().height = h;
+        }
+        if (!email.isEmpty()) {
+            addMenuRow(rows, popup, R.drawable.ic_tile_system, getString(R.string.account_sync_manage),
+                    () -> ProfilePicker.openAccountSync(this, email))
                     .getLayoutParams().height = h;
         }
         addMenuRow(rows, popup, R.drawable.ic_settings, getString(R.string.profile_edit_one), () -> showProfilePicker(true, p))
@@ -4270,7 +4282,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int hiddenCount = Profiles.hidden(this, p.id).size();
             if (hiddenCount > 0) setRowStatus(apps, String.valueOf(hiddenCount));
         }
-        if (Profiles.list(this).size() > 1) {
+        if (email.isEmpty() && Profiles.list(this).size() > 1) {
             addMenuRow(rows, popup, R.drawable.ic_menu_delete, getString(R.string.profile_delete), () -> {
                 Profiles.delete(this, p.id);
                 Profiles.Profile now = Profiles.active(this);

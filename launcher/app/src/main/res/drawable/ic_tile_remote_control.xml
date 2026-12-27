@@ -1,6 +1,16 @@
-<!-- Google Material Symbols Rounded, settings_remote, 425/0/48, Apache-2.0 -->
+<!-- Phosphor-matched (regular 16/256 stroke) TV remote control -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp"
-    android:viewportWidth="960" android:viewportHeight="960">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M358 921Q341 921 330 910Q319 899 319 882V398Q319 382 330 371Q341 359 358 359H602Q619 359 630 371Q642 382 642 398V882Q642 899 630 910Q619 921 602 921ZM480 563Q497 563 510 551Q522 538 522 521Q522 503 510 490Q498 477 480 477Q462 477 449 490Q436 503 436 521Q436 539 449 551Q462 563 480 563ZM480 220Q444 220 410 232Q376 243 347 265Q337 273 324 272Q312 272 303 263Q294 254 294 242Q295 229 305 221Q343 191 388 176Q432 160 480 160Q528 160 572 176Q617 191 655 221Q665 229 666 242Q666 254 657 263Q648 272 636 272Q623 273 613 265Q584 243 550 232Q516 220 480 220ZM480 60Q412 60 350 83Q287 106 235 149Q224 157 211 158Q198 158 189 149Q180 140 180 128Q181 115 191 107Q252 56 326 28Q400 0 480 0Q560 0 634 28Q707 55 767 108Q777 116 778 129Q778 142 769 151Q760 160 747 159Q734 158 723 149Q672 105 610 82Q547 60 480 60ZM381 859H579V421H381ZM381 859H579Z"/>
+    android:viewportWidth="256" android:viewportHeight="256">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M108,96 H148 A16,16 0 0,1 164,112 V208 A16,16 0 0,1 148,224 H108 A16,16 0 0,1 92,208 V112 A16,16 0 0,1 108,96 Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M140,140 a12,12 0 1,1 -24,0 a12,12 0 1,1 24,0 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round"
+        android:pathData="M100,66 A40,40 0 0,1 156,66"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round"
+        android:pathData="M76,40 A76,76 0 0,1 180,40"/>
 </vector>
