@@ -146,8 +146,8 @@ final class HomeNavBar {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
-        // Reference dock centres are 70dp and 890dp on a 960dp canvas.
-        int inset = theme.dp(50);
+        // Match the 9dp vertical clearance around the resting 40dp end circles.
+        int inset = theme.dp(HomeTheme.SIDE_PAD_DP - 8 + 9);
         bar.setPadding(inset, 0, inset, 0);
         // Centered at 32dp inside root (matches stock 5dp torch beam above focused 54dp pinned app).
         FrameLayout.LayoutParams dbLp = new FrameLayout.LayoutParams(
@@ -199,16 +199,6 @@ final class HomeNavBar {
         bar.addView(recentBtn);
         leftIcons.add(recentBtn);
 
-        // Share the absent Inputs slot across shortcuts, keeping both ends anchored.
-        if (inputsBtn == null) {
-            int extra = theme.dp(HomeTheme.DOCK_HEIGHT_DP + HomeTheme.NAV_ITEM_SPACING_DP);
-            for (int i = 0; i < leftIcons.size(); i++) {
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftIcons.get(i).getLayoutParams();
-                lp.setMarginEnd(lp.getMarginEnd() + (i + 1) * extra / leftIcons.size() - i * extra / leftIcons.size());
-            }
-        }
-        bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
-
         pinnedRow = new LinearLayout(activity);
         pinnedRow.setOrientation(LinearLayout.HORIZONTAL);
         pinnedRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -224,6 +214,9 @@ final class HomeNavBar {
         settingsBtn = makeSettingsButton();
         settingsBtn.setId(View.generateViewId());
         bar.addView(settingsBtn);
+        bar.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL) distributeDockGaps();
+        });
 
         navLabel = new TextView(activity);
         navLabel.setText(isTamil ? "முகப்பு" : "Home");
@@ -363,6 +356,32 @@ final class HomeNavBar {
             pinnedRow.addView(card, lp);
             pinnedViews.add(card);
             if (i == 0) firstPinnedView = card;
+        }
+        distributeDockGaps();
+    }
+
+    /** Equal visible gaps across shortcuts, pinned apps and the two right controls. */
+    private void distributeDockGaps() {
+        int available = bar.getWidth() - bar.getPaddingLeft() - bar.getPaddingRight();
+        if (available <= 0) return;
+        List<View> items = new ArrayList<>(leftIcons);
+        items.addAll(pinnedViews);
+        items.add(moreAppsBtn);
+        items.add(settingsBtn);
+        int occupied = 0;
+        for (View item : items) occupied += item.getLayoutParams().width;
+        int gaps = items.size() - 1;
+        int free = Math.max(0, available - occupied);
+        for (int i = 0; i < items.size(); i++) {
+            View item = items.get(i);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) item.getLayoutParams();
+            // Distribute pixel rounding so both end circles retain identical insets.
+            int gap = i == 0 ? 0 : i * free / gaps - (i - 1) * free / gaps;
+            if (lp.getMarginStart() != gap || lp.getMarginEnd() != 0) {
+                lp.setMarginStart(gap);
+                lp.setMarginEnd(0);
+                item.setLayoutParams(lp);
+            }
         }
     }
 
