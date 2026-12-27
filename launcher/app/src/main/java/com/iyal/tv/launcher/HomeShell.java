@@ -152,11 +152,8 @@ final class HomeShell {
         settingsPane = new HomeSettingsPane(activity, theme, new HomeSettingsPane.Callbacks() {
             @Override public void onNotifications() {
                 setMode(Mode.NOTIFICATIONS, true);
-                spring.animateTo(1f);
                 navBar.fadeSpotlightOut();
-                root.post(() -> {
-                    if (mode == Mode.NOTIFICATIONS) notifOverlay.firstFocusable().requestFocus();
-                });
+                notifOverlay.firstFocusable().requestFocus();
             }
             @Override public void onSystemAction(String settingsAction) { actions.onSystemAction(settingsAction); }
             @Override public void onSettingsSubpage(int page) { actions.onSettingsSubpage(page); }
@@ -197,11 +194,11 @@ final class HomeShell {
             @Override public void onGetMoreApps() { actions.onGetMoreApps(); }
             @Override public void onSearch() {
                 searchReturnIndex = Math.max(0, focusedAppIndex);
-                appsOverlay.closeFullGridHidden();
                 setMode(Mode.SEARCH, true);
+                appsOverlay.closeFullGridHidden();
                 navBar.view().setVisibility(View.GONE);
                 spring.snapTo(1f);
-                root.post(() -> { if (mode == Mode.SEARCH) searchOverlay.focusInput(false); });
+                searchOverlay.focusInput(false);
             }
             @Override public void onFullGridChanged(boolean open) {
                 navBar.view().setDescendantFocusability(open
@@ -233,6 +230,9 @@ final class HomeShell {
             @Override public void onNetwork() { actions.onNetwork(); }
             @Override public void onInputs() { actions.onInputs(); }
             @Override public void onTabFocused(String kind, String title, int color, int dotIndex, View btn) {
+                // Hiding a focused pane can give Android's first dock child temporary
+                // focus. It must not schedule a Profile transition over the new pane.
+                if (mode == Mode.SEARCH || mode == Mode.NOTIFICATIONS) return;
                 lastDockFocus = btn;
                 if ("more".equals(kind) && mode == Mode.APPS && !appsFromHome) {
                     navBar.setMoreAppsSelected(true);
@@ -297,6 +297,7 @@ final class HomeShell {
                 });
             }
             @Override public void onPinnedFocused(int appIndex, View tile) {
+                if (mode == Mode.SEARCH || mode == Mode.NOTIFICATIONS) return;
                 lastDockFocus = tile;
                 appsOverlay.fadeSpotlightOut();
                 scheduleMode(Mode.HOME);
@@ -450,6 +451,7 @@ final class HomeShell {
 
     private void exitNotifications() {
         setMode(Mode.SETTINGS, true);
+        cancelTabSwap();
         settingsPane.notifications().requestFocus();
         spring.snapTo(1f);
     }
@@ -793,6 +795,8 @@ final class HomeShell {
         View curFocus = activity.getCurrentFocus();
         int restorePinnedIdx = curFocus != null ? navBar.pinnedIndexOf(curFocus) : -1;
         boolean restoreHomeBtn = curFocus == navBar.homeBtn();
+        int contextPin = contextRow.hasFocus() ? navBar.pinnedIndexOf(lastDockFocus) : -1;
+        if (contextPin >= 0) restorePinnedIdx = contextPin;
 
         refreshProfile();
         navBar.rebuildPinned(adapter);
@@ -818,6 +822,7 @@ final class HomeShell {
         if (restorePinnedIdx >= 0) {
             View pv = navBar.pinnedViewAt(restorePinnedIdx);
             if (pv != null) pv.requestFocus();
+            else navBar.homeBtn().requestFocus();
         } else if (restoreHomeBtn) {
             navBar.homeBtn().requestFocus();
         }
@@ -854,7 +859,7 @@ final class HomeShell {
             if (!reversing) return;
             if (next == Mode.HOME) {
                 appsOverlay.view().animate().cancel();
-                appsOverlay.view().setVisibility(View.VISIBLE);
+                appsOverlay.view().setVisibility(lastDockFocus == navBar.moreAppsBtn() ? View.VISIBLE : View.GONE);
                 appsOverlay.view().setAlpha(1f);
             } else if (next == Mode.PROFILE) {
                 profilePane.view().animate().cancel();
@@ -1047,10 +1052,10 @@ final class HomeShell {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
             navBar.setLabelsEnabled(false);
-            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
-            navBar.setSettingsSelected(false);
-            hero.view().setVisibility(View.VISIBLE);
+            navBar.setSettingsSelected(next == Mode.NOTIFICATIONS);
+            hero.view().setVisibility(View.GONE);
             profilePane.setActive(false);
             settingsPane.setActive(false);
             inputsPane.setActive(false);
@@ -1073,10 +1078,10 @@ final class HomeShell {
             appsOverlay.resetActionScroll();
             navBar.applyActionsScroll(0f);
             navBar.setLabelsEnabled(false);
-            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            navBar.view().setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             navBar.setMoreAppsSelected(false);
-            navBar.setSettingsSelected(false);
-            hero.view().setVisibility(View.VISIBLE);
+            navBar.setSettingsSelected(next == Mode.NOTIFICATIONS);
+            hero.view().setVisibility(View.GONE);
             profilePane.setActive(false);
             settingsPane.setActive(false);
             inputsPane.setActive(false);
@@ -1091,8 +1096,8 @@ final class HomeShell {
             notifOverlay.rebuild();
             notifOverlay.setActive(true);
             notifOverlay.view().setVisibility(View.VISIBLE);
-            spring.snapTo(0f);
-            notifOverlay.applyFloat(0f);
+            spring.snapTo(1f);
+            notifOverlay.applyFloat(1f);
             notifOverlay.view().setAlpha(0f);
             notifOverlay.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
             navBar.updateHomeVisual(false, spring.target());

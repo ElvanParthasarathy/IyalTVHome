@@ -99,15 +99,19 @@ final class HomeContextRow extends LinearLayout {
                     history.getLong(apps.packageAt(a), 0)));
             if (recent) {
                 heading.setText(indices.isEmpty() ? (ta ? "சமீபத்தில் திறந்த செயலிகள் இல்லை" : "No apps opened yet")
-                        : (ta ? "சமீபத்தில் திறந்தவை" : "Recently opened"));
+                        : activity.getString(R.string.last_opened,
+                            LastOpened.describe(activity, history.getLong(apps.packageAt(indices.get(0)), 0))));
             } else {
-                heading.setText(indices.isEmpty() ? (ta ? "பிடித்த செயலிகள்" : "Favourites")
-                        : (ta ? "சமீபத்தியவை மற்றும் பிடித்தவை" : "Recent and favourite apps"));
+                // The dock already contains favourites. Fill the free slots with
+                // other visible apps instead of showing a second copy of the dock.
+                heading.setText(indices.isEmpty() ? (ta ? "உங்கள் செயலிகள்" : "Your apps")
+                        : (ta ? "சமீபத்தியவை மற்றும் பிற செயலிகள்" : "Recent and other apps"));
                 while (indices.size() > 2) indices.remove(indices.size() - 1);
-                for (int i = 0; i < Math.min(apps.appCount(), HomeTheme.DOCK_PINNED_COUNT); i++)
+                for (int i = HomeTheme.DOCK_PINNED_COUNT; i < apps.appCount() && indices.size() < 5; i++)
                     if (!indices.contains(i)) indices.add(i);
             }
             for (int i = 0; i < Math.min(5, indices.size()); i++) banner(indices.get(i));
+            if (!recent && indices.isEmpty()) heading.setText(ta ? "செயலிகள்" : "Apps");
             if (indices.isEmpty()) action(R.drawable.ic_tile_apps, ta ? "எனது செயலிகள்" : "My Apps",
                     () -> dock.moreAppsBtn().performClick());
         }

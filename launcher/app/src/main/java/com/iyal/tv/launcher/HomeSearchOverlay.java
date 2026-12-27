@@ -188,7 +188,9 @@ final class HomeSearchOverlay {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setClipChildren(true);
-        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> v.setClipBounds(new android.graphics.Rect(0, 0, r-l, b-t)));
+        // Clip in the fixed parent's coordinates, independently of the scroll offset.
+        FrameLayout viewportClip = new FrameLayout(activity);
+        viewportClip.addView(scroll, HomeTheme.matchParent());
         scroll.setClipToPadding(true);
         resultsCol = new LinearLayout(activity);
         resultsCol.setOrientation(LinearLayout.VERTICAL);
@@ -200,10 +202,9 @@ final class HomeSearchOverlay {
         LinearLayout.LayoutParams viewport = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         viewport.setMargins(-theme.dp(16), 0, -theme.dp(16), 0);
-        shell.addView(scroll, viewport);
+        shell.addView(viewportClip, viewport);
 
         buildShortcuts();
-        renderResults("");
     }
 
     private void buildShortcuts() {
@@ -238,7 +239,12 @@ final class HomeSearchOverlay {
         root.setDescendantFocusability(active
                 ? ViewGroup.FOCUS_AFTER_DESCENDANTS
                 : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        if (!active) hideKeyboard();
+        if (!active && root.getVisibility() == View.VISIBLE) {
+            hideKeyboard();
+            scroll.resetScroll();
+            firstResultTile = null;
+            resultsCol.removeAllViews();
+        }
     }
 
     void applyFloat(float progress) {
