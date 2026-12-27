@@ -22,7 +22,7 @@ import android.util.LruCache;
 final class ProfileAvatar extends Drawable {
     private static final int[] CHARACTER_DRAWABLES = {
             R.drawable.avatar_1, R.drawable.avatar_2, R.drawable.avatar_3, R.drawable.avatar_4, R.drawable.avatar_5,
-            R.drawable.avatar_6, R.drawable.avatar_7, R.drawable.avatar_8, R.drawable.avatar_9};
+            R.drawable.avatar_6, R.drawable.avatar_7, R.drawable.avatar_8, R.drawable.avatar_9, R.drawable.avatar_jai};
     static final int CHARACTERS = CHARACTER_DRAWABLES.length;
     /** Gradient backgrounds: top-left colour, bottom-right colour. The last two are greys. */
     static final int[][] GRADIENTS = {
