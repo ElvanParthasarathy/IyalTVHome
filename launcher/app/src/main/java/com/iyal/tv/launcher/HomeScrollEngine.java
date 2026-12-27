@@ -124,6 +124,9 @@ final class HomeScrollEngine {
     }
 
     void scrollTo(int target, boolean animate) {
+        // Repeated focus/layout callbacks must not restart an identical in-flight glide.
+        if (animate && target == targetOffset
+                && (loopRunning || (tapAnim != null && tapAnim.isRunning()))) return;
         this.targetOffset = target;
         int cur = sink.getOffset();
         if (!animate || Math.abs(target - cur) < 2) {

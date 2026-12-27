@@ -596,11 +596,8 @@ final class HomeAppsOverlay {
         if (showingFullGrid) return firstGridTile;
         View t = stripTilesByIdx.get(lastStripIndex);
         if (t == null) t = firstStripTile;
-        int stripPos = stripPosition();
-        final int targetX = stripExpander.baseLeft(stripPos);
-        if (Math.abs(hScroll.getScrollX() - targetX) > theme.dp(4f)) {
-            stripScroller.snapTo(targetX);
-        }
+        // The focus listener retargets the existing glide to the focused geometry.
+        // Snapping to resting geometry here introduces a visible jump before expansion.
         return t;
     }
 
