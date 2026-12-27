@@ -719,6 +719,10 @@ final class HomeShell {
         }
     }
 
+    void setMotionEnabled(boolean enabled) {
+        profilePane.setMotionEnabled(enabled);
+    }
+
     void refreshProfile() {
         navBar.refreshProfile();
         if (mode == Mode.PROFILE && !profilePane.hasCurrentProfiles(isTamil)) {
@@ -928,7 +932,11 @@ final class HomeShell {
             inputsPane.clearSpotlight();
             appsOverlay.setActive(false);
             appsOverlay.clearSpotlight();
-            profilePane.rebuild(navBar.profileBtn(), isTamil);
+            if (!profilePane.hasCurrentProfiles(isTamil)) {
+                profilePane.rebuild(navBar.profileBtn(), isTamil);
+            } else {
+                profilePane.resetPeek();
+            }
             appsOverlay.view().setVisibility(View.GONE);
             settingsPane.view().setVisibility(View.GONE);
             inputsPane.view().setVisibility(View.GONE);

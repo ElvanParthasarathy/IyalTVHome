@@ -712,6 +712,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             root.addView(homeShell.view(), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            homeShell.setMotionEnabled(animations && !reducedMotion);
             homeShell.refreshApps();
             root.post(() -> {
                 if (homeShell != null) homeShell.focusDefault();
@@ -788,9 +789,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onNewIntent(intent);
         if (openInputsIfAsked(intent)) return;
         if (openSettingsIfAsked(intent)) return;
-        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenRemapPage = false; reopenLeft = false; panelOpener = null; }   // Home: no panel
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) { reopenSettingsRow = -1; reopenAudioPage = false; reopenRemapPage = false; reopenLeft = false; panelOpener = null; returnProfileId = null; returnProfileRow = -1; returnProfileEdit = false; }   // Home: no panel
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
         pendingNetworkOpen = false;
+        clearPendingPickerCleanup();
         closePopup(openPopup);
         if (profilePicker != null) {
             ViewGroup parent = (ViewGroup) profilePicker.getParent();
@@ -972,6 +974,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
         if (homeShell != null) {
             homeShell.clearCache();
+            homeShell.setMotionEnabled(animations && !reducedMotion);
             homeShell.refreshApps();
         }
         lastFocusedKey = returnKey;
@@ -1143,8 +1146,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (profilePicker != null) {
-            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                if (event.getAction() == KeyEvent.ACTION_UP) profilePicker.onBack();
+            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK || event.getKeyCode() == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) profilePicker.onBack();
                 return true;
             }
             return super.dispatchKeyEvent(event);
@@ -3108,6 +3111,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         popup.setElevation(0f);
         popup.setOnDismissListener(() -> {
             if (openPopup == popup) openPopup = null;
+            clearPendingPickerCleanup();
             if (overlayMode()) {
                 // The overlay has nothing but the panel: once it is closed, and no Settings screen is about to bring it
                 // back, the screen is done and the app underneath is in front again.
@@ -3159,9 +3163,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public boolean onPreDraw() {
                 panel.getViewTreeObserver().removeOnPreDrawListener(this);
                 if (isFull) {
-                    // Stock Fire TV SettingsWindowAnimationStyle: 350ms in-place alpha fade in.
-                    panel.animate().alpha(1f).setDuration(reducedMotion || !animations ? 0 : 350)
-                            .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).start();
+                    if (pendingPickerCleanup != null) {
+                        // Direct crossfade from ProfilePicker into Settings (zero Home flash).
+                        long dur = reducedMotion || !animations ? 0L : 220L;
+                        if (dur == 0L) {
+                            panel.setAlpha(1f);
+                            clearPendingPickerCleanup();
+                        } else {
+                            panel.animate().alpha(1f).setDuration(dur)
+                                    .setInterpolator(HomeTheme.EASE)
+                                    .withEndAction(MainActivity.this::clearPendingPickerCleanup).start();
+                        }
+                    } else {
+                        // Stock Fire TV SettingsWindowAnimationStyle: 350ms in-place alpha fade in.
+                        panel.animate().alpha(1f).setDuration(reducedMotion || !animations ? 0 : 350)
+                                .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).start();
+                    }
                 } else {
                     panel.animate().translationX(0f).alpha(1f).setDuration(reducedMotion || !animations ? 0 : 320)
                             .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start();
@@ -3556,20 +3573,70 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View panel = new LauncherSettingsPanel(this, title, animations && !reducedMotion);
         PopupWindow popup = sidePopup(panel);
         pageReturnIndex = -1;
+        String focusProfileId = null;
+        int focusProfileRow = -1;
+        Profiles.Profile editReturnProfile = null;
+        if (page == HomeShell.SUB_PROFILES) {
+            ((LauncherSettingsPanel) panel).setFallbackPage(
+                    R.drawable.ic_tile_account, getString(R.string.profiles_hint));
+            focusProfileId = returnProfileId;
+            focusProfileRow = returnProfileRow;
+            if (returnProfileEdit && returnProfileId != null) {
+                List<Profiles.Profile> list = Profiles.list(this);
+                for (int i = 0; i < list.size(); i++) {
+                    Profiles.Profile candidate = list.get(i);
+                    if (candidate.id.equals(returnProfileId)) {
+                        editReturnProfile = candidate;
+                        pageReturnIndex = i;
+                        break;
+                    }
+                }
+            }
+            returnProfileId = null;
+            returnProfileRow = -1;
+            returnProfileEdit = false;
+        }
+        // Back from a direct sub-page closes the panel right back to the Fire TV card that opened it.
+        ((SidePopup) popup).directTitle = title;
         switch (page) {
             case HomeShell.SUB_AUDIO:    fillAudioRows(panel, popup); break;
             case HomeShell.SUB_REMAP:    fillRemapRows(panel, popup); break;
-            case HomeShell.SUB_PROFILES: fillProfileRows(panel, popup); break;
+            case HomeShell.SUB_PROFILES:
+                if (editReturnProfile != null) {
+                    ((LauncherSettingsPanel) panel).setPage(editReturnProfile.name);
+                    fillProfileActions(panel, popup, editReturnProfile);
+                } else {
+                    fillProfileRows(panel, popup);
+                }
+                break;
             case HomeShell.SUB_LANGUAGE: fillLanguageRows(panel, popup); break;
             case HomeShell.SUB_UPDATE:   fillUpdatePage(panel, popup); break;
             case HomeShell.SUB_ABOUT:    fillAboutRows(panel, popup); break;
         }
-        // Back from a direct sub-page closes the panel right back to the Fire TV card that opened it.
-        ((SidePopup) popup).directTitle = title;
         slideIn(popup, panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
         if (rows.getChildCount() > 0) {
-            rows.getChildAt(returningFromPairing ? rows.getChildCount() - 1 : 0).requestFocus();
+            int at = returningFromPairing ? rows.getChildCount() - 1 : 0;
+            if (page == HomeShell.SUB_PROFILES) {
+                if (editReturnProfile != null) {
+                    for (int i = 0; i < rows.getChildCount(); i++) {
+                        if (Boolean.TRUE.equals(rows.getChildAt(i).getTag(R.id.profile_edit_row))) {
+                            at = i;
+                            break;
+                        }
+                    }
+                } else if (focusProfileId != null) {
+                    for (int i = 0; i < rows.getChildCount(); i++) {
+                        if (focusProfileId.equals(rows.getChildAt(i).getTag(R.id.profile_row_id))) {
+                            at = i;
+                            break;
+                        }
+                    }
+                } else if (focusProfileRow >= 0) {
+                    at = Math.min(focusProfileRow, rows.getChildCount() - 1);
+                }
+            }
+            rows.getChildAt(at).requestFocus();
         }
     }
 
@@ -4012,10 +4079,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         showProfilePicker(editor, target, atLaunch, editor);
     }
 
+    private int returnProfileRow = -1;
+    private String returnProfileId;
+    private boolean returnProfileEdit;
+    private Runnable pendingPickerCleanup;
+
+    private void clearPendingPickerCleanup() {
+        Runnable r = pendingPickerCleanup;
+        pendingPickerCleanup = null;
+        if (r != null) r.run();
+    }
+
     private void showProfilePicker(boolean editor, Profiles.Profile target, boolean atLaunch, boolean returnToSettings) {
+        clearPendingPickerCleanup();
         if (profilePicker != null) return;
         final View profileOpener = getCurrentFocus();
-        closePopup(openPopup);
+        final PopupWindow closingPopup = openPopup;
         // The editor opened from Settings gives Settings back, on the Manage profiles page, when it is left.
         final boolean fromSettings = returnToSettings;
         ViewGroup parent = (root.getParent() instanceof ViewGroup) ? (ViewGroup) root.getParent() : (ViewGroup) findViewById(android.R.id.content);
@@ -4029,30 +4108,68 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             root.setDescendantFocusability(focusability);
             applyProfile();
             // Another person: Home is rebuilt with their arrangement right here, behind the picker, which then fades
-            // away on it. No restart, so no black screen between the two.
+            // away directly onto Home (never flashing the profile pane underneath).
             final boolean switched = loadedProfileId != null && !loadedProfileId.equals(chosen.id);
             if (switched) rebuildForProfile(chosen);
-            picker.animate().alpha(0f).setDuration(switched ? 300 : 180).withEndAction(() -> {
+            final boolean restoreOpener = editor && !switched && profileOpener != null && profileOpener.isAttachedToWindow();
+            if (!restoreOpener && homeShell != null) homeShell.focusDefault();
+            long dur = animations && !reducedMotion ? (switched ? 260L : 180L) : 0L;
+            Runnable done = () -> {
                 host.removeView(picker);
                 if (profilePicker == picker) profilePicker = null;
-                if (fromSettings) {
-                    root.post(() -> {
-                        if (!isFinishing() && !isDestroyed() && openPopup == null) {
-                            if (homeShell != null) openSettingsSubpage(HomeShell.SUB_PROFILES);
-                            else showSettingsPanel(profilesRowIndex, false, true);
-                        }
-                    });
-                    return;
-                }
                 root.post(() -> {
-                    if (editor && !switched && profileOpener != null && profileOpener.isAttachedToWindow()) {
+                    if (restoreOpener) {
+                        profileOpener.requestFocus();
+                    } else if (homeShell != null) {
+                        homeShell.focusDefault();
+                    } else {
+                        focusTile(Math.min(Math.max(0, lastFocused), Math.max(0, adapter.appCount() - 1)));
+                    }
+                });
+            };
+            if (dur == 0L) done.run();
+            else picker.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE).withEndAction(done).start();
+        });
+        profilePicker.setMotionEnabled(animations && !reducedMotion);
+        profilePicker.setOnCancel(() -> {
+            final ProfilePicker picker = profilePicker;
+            if (picker == null) return;
+            root.setDescendantFocusability(focusability);
+            long dur = animations && !reducedMotion ? 180L : 0L;
+            Runnable done = () -> {
+                host.removeView(picker);
+                if (profilePicker == picker) profilePicker = null;
+                root.post(() -> {
+                    if (profileOpener != null && profileOpener.isAttachedToWindow()) {
                         profileOpener.requestFocus();
                     } else if (homeShell != null) homeShell.focusDefault();
                     else focusTile(Math.min(Math.max(0, lastFocused), Math.max(0, adapter.appCount() - 1)));
                 });
-            }).start();
+            };
+            if (dur == 0L) done.run();
+            else picker.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE).withEndAction(done).start();
         });
-        profilePicker.setMotionEnabled(animations && !reducedMotion);
+        profilePicker.setOnSettingsReturn(saved -> {
+            final ProfilePicker picker = profilePicker;
+            if (picker == null) return;
+            root.setDescendantFocusability(focusability);
+            if (saved != null) {
+                if (loadedProfileId != null && loadedProfileId.equals(saved.id)) applyProfile();
+                returnProfileId = saved.id;
+                returnProfileRow = -1;
+                returnProfileEdit = target != null;
+            }
+            pendingPickerCleanup = () -> {
+                if (picker.getParent() instanceof ViewGroup) ((ViewGroup) picker.getParent()).removeView(picker);
+                if (profilePicker == picker) profilePicker = null;
+            };
+            if (!isFinishing() && !isDestroyed() && openPopup == null) {
+                if (homeShell != null) openSettingsSubpage(HomeShell.SUB_PROFILES);
+                else showSettingsPanel(profilesRowIndex, false, true);
+            } else {
+                clearPendingPickerCleanup();
+            }
+        });
         profilePicker.setOnManageAccounts(() -> {
             final ProfilePicker picker = profilePicker;
             if (picker == null) return;
@@ -4061,15 +4178,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             profilePicker = null;
             root.post(() -> {
                 if (!isFinishing() && !isDestroyed()) {
-                    panelOpener = getCurrentFocus();
+                    panelOpener = (profileOpener != null && profileOpener.isAttachedToWindow()) ? profileOpener : null;
                     if (homeShell != null) openSettingsSubpage(HomeShell.SUB_PROFILES);
                     else showSettingsPanel(profilesRowIndex, false, true);
                 }
             });
         });
         host.addView(profilePicker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (editor) profilePicker.startEdit(target);
+        if (editor) profilePicker.startEdit(target, returnToSettings);
         else profilePicker.start(atLaunch);
+        if (closingPopup != null) {
+            final ProfilePicker added = profilePicker;
+            added.post(() -> {
+                if (openPopup == closingPopup) closePopup(closingPopup);
+            });
+        }
     }
 
     /** Home with another profile's arrangement of the apps (and its shortcuts from the library), in place. */
@@ -4108,11 +4231,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ((SidePopup) popup).backHandler = null;
         }
         Profiles.Profile active = Profiles.active(this);
-        for (Profiles.Profile p : Profiles.list(this)) {
+        List<Profiles.Profile> allProfiles = Profiles.list(this);
+        for (int i = 0; i < allProfiles.size(); i++) {
+            Profiles.Profile p = allProfiles.get(i);
+            final int rowIdx = i;
             View row = addMenuRow(rows, popup, R.drawable.ic_menu_person, p.name, () -> {
-                pageReturnIndex = -1;
+                pageReturnIndex = rowIdx;
+                ((LauncherSettingsPanel) panel).setFallbackPage(
+                        R.drawable.ic_tile_account, getString(R.string.profiles_hint));
                 swapPanelContent(panel, p.name, true, () -> fillProfileActions(panel, popup, p));
             }, false);
+            row.setTag(R.id.profile_row_id, p.id);
             ImageView icon = row.findViewById(R.id.icon);
             icon.setImageTintList(null);
             icon.setImageDrawable(Profiles.loadAvatarDrawable(this, p, (int) (44 * density)));
@@ -4124,7 +4253,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 setRowStatus(row, email);
             }
         }
-        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> showProfilePicker(true, null));
+        final int addRowIdx = allProfiles.size();
+        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> {
+            returnProfileRow = addRowIdx;
+            returnProfileId = null;
+            returnProfileEdit = false;
+            showProfilePicker(true, null, false, true);
+        }, false);
         add.getLayoutParams().height = h;
     }
 
@@ -4204,8 +4339,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         LinearLayout rows = panel.findViewById(R.id.rows);
         final int h = Math.round(64 * density);
         final Runnable backToList = () -> {
-            pageReturnIndex = -1;
             CharSequence parentTitle = ((SidePopup) popup).directTitle;
+            ((LauncherSettingsPanel) panel).setFallbackPage(
+                    R.drawable.ic_tile_account, getString(R.string.profiles_hint));
             swapPanelContent(panel, parentTitle != null ? parentTitle.toString() : getString(R.string.manage_accounts),
                     false, () -> fillProfileRows(panel, popup));
         };
@@ -4218,8 +4354,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .getLayoutParams().height = h;
         }
 
-        addMenuRow(rows, popup, R.drawable.ic_settings, getString(R.string.profile_edit_one), () -> showProfilePicker(true, p))
-                .getLayoutParams().height = h;
+        View editRow = addMenuRow(rows, popup, R.drawable.ic_settings, getString(R.string.profile_edit_one), () -> {
+            returnProfileId = p.id;
+            returnProfileRow = -1;
+            returnProfileEdit = true;
+            showProfilePicker(true, p, false, true);
+        }, false);
+        editRow.setTag(R.id.profile_edit_row, Boolean.TRUE);
+        editRow.getLayoutParams().height = h;
         if (!Profiles.isMain(this, p.id)) {
             // The first profile has every app; the others choose which ones they see.
             View apps = addMenuRow(rows, popup, R.drawable.ic_apps, getString(R.string.profile_apps), () -> {

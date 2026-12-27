@@ -4,4 +4,6 @@
     <item name="title_scroller" type="id" />
     <item name="fit_short" type="id" />
     <item name="fit_listener" type="id" />
+    <item name="profile_row_id" type="id" />
+    <item name="profile_edit_row" type="id" />
 </resources>

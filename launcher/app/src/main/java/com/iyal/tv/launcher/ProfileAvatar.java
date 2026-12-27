@@ -37,6 +37,8 @@ final class ProfileAvatar extends Drawable {
     private final Context context;
     private final int character, gradient, size;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF drawBounds = new RectF();
+    private final RectF dstBounds = new RectF();
 
     ProfileAvatar(Context context, int character, int gradient, int sizePx) {
         this.context = context.getApplicationContext();
@@ -44,6 +46,9 @@ final class ProfileAvatar extends Drawable {
         this.gradient = Math.floorMod(gradient, GRADIENTS.length);
         this.size = sizePx;
     }
+
+    int character() { return character; }
+    int gradient() { return gradient; }
 
     /** A gradient as a shader over a box, for the colour choices. */
     static Shader gradientShader(int gradient, RectF b) {
@@ -53,19 +58,21 @@ final class ProfileAvatar extends Drawable {
 
     @Override
     public void draw(Canvas canvas) {
-        RectF b = new RectF(getBounds());
-        int px = Math.max(8, Math.round(Math.min(b.width(), b.height())));
+        drawBounds.set(getBounds());
+        int px = Math.max(8, Math.round(Math.min(drawBounds.width(), drawBounds.height())));
         // Drawn at the next size up in steps, so a focus scale does not make a new picture every frame.
         int bucket = ((px + 31) / 32) * 32;
-        String key = character + ":" + gradient + ":" + bucket;
+        int cacheGrad = character == JAI_CHARACTER ? -1 : gradient;
+        String key = character + ":" + cacheGrad + ":" + bucket;
         Bitmap bmp = CACHE.get(key);
         if (bmp == null) {
             bmp = Bitmap.createBitmap(bucket, bucket, Bitmap.Config.ARGB_8888);
             render(new Canvas(bmp), bucket);
             CACHE.put(key, bmp);
         }
-        canvas.drawBitmap(bmp, null, new RectF(b.centerX() - px / 2f, b.centerY() - px / 2f, b.centerX() + px / 2f, b.centerY() + px / 2f),
-                bitmapPaint);
+        float cx = drawBounds.centerX(), cy = drawBounds.centerY(), half = px / 2f;
+        dstBounds.set(cx - half, cy - half, cx + half, cy + half);
+        canvas.drawBitmap(bmp, null, dstBounds, bitmapPaint);
     }
 
     private void render(Canvas c, int d) {

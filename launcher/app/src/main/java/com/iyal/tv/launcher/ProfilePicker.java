@@ -1,58 +1,92 @@
 package com.iyal.tv.launcher;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * The profile screen that covers Home: "Who's watching?" with one avatar per profile (like Google TV's account
- * screen), an editor to make a profile (a typed name, a character, a gradient).
- * Built in code from vector avatars, so there are no images to size.
+ * Full-screen profile flow matching Iyal TV Home:
+ *  - Startup chooser ("Who's watching?") with welcome transition into Home
+ *  - Local profile editor (name + vector avatar + color) and avatar chooser
+ *  - Directional page transitions, focus restoration, and reduced-motion support
  */
 final class ProfilePicker extends FrameLayout {
     interface Listener {
-        /** A profile was chosen: the screen is done. */
+        /** A profile was chosen or saved for Home: the screen is done. */
         void onChosen(Profiles.Profile profile);
     }
 
-    private static final int BG = HomeTheme.BG_BASE, TEXT = 0xFFF0F0F0, DIM = 0xFFC2C2C2, ACCENT = 0xFFF0F0F0;
+    private static final int TEXT = HomeTheme.GRAY_50, DIM = 0xFFC2C2C2;
+    private static final long WELCOME_HOLD_MS = 1050L;
+
     private final Listener listener;
     private Runnable onManageAccounts;
+    private Runnable onCancel;
+    private Consumer<Profiles.Profile> onSettingsReturn;
     private final float d;
-    private boolean editMode;
-    /** Editor state. */
+
+    /** Editor state preserved across editor <-> avatar selection. */
     private Profiles.Profile editing;
     private int shape, color;
     private boolean firstRun;
+    private boolean fromSettings;
+    private boolean avatarEdited;
+    private boolean returnFocusToIcon;
+    private boolean returnFocusToAdd;
+    private boolean entrance = true;
+    private boolean busy;
+    private boolean motion = true;
+    private String draftName = "";
+
     private LinearLayout page;
     private EditText nameField;
-    private View previewHost;
-    private String draftName = "";
+    private FrameLayout previewHost;
+    private AvatarView previewAvatarView;
+    private ImageView previewPhotoView;
     private LinearLayout colorChoices;
-    private final java.util.List<AvatarView> shapeChoices = new java.util.ArrayList<>();
-    private boolean motion = true;
+    private TextView doneBtn;
+    private final List<AvatarView> shapeChoices = new ArrayList<>();
+    private final List<SwatchView> swatchViews = new ArrayList<>();
+    private final Map<String, View> avatarFaces = new HashMap<>();
+    private LinearLayout entranceCol, entranceRow;
+    private Runnable pendingWelcome;
 
     void setMotionEnabled(boolean enabled) { motion = enabled; }
+    void setOnManageAccounts(Runnable r) { this.onManageAccounts = r; }
+    void setOnCancel(Runnable r) { this.onCancel = r; }
+    void setOnSettingsReturn(Consumer<Profiles.Profile> r) { this.onSettingsReturn = r; }
 
     private void useProfileBackdrop() {
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -60,14 +94,17 @@ final class ProfilePicker extends FrameLayout {
         bg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         bg.setGradientCenter(.35f, .3f);
         bg.setGradientRadius(getResources().getDisplayMetrics().widthPixels * .7f);
+        bg.setDither(true);
         setBackground(bg);
     }
 
-    private void revealPage(View view) {
+    private void revealPage(View view, int direction) {
         if (!motion) return;
+        view.animate().cancel();
         view.setAlpha(0f);
-        view.setTranslationX(20f * d);
-        view.animate().alpha(1f).translationX(0f).setDuration(250L)
+        view.setTranslationX(direction * 20f * d);
+        view.animate().alpha(1f).translationX(0f)
+                .setDuration(direction < 0 ? 220L : 240L)
                 .setInterpolator(HomeTheme.EASE).start();
     }
 
@@ -75,15 +112,10 @@ final class ProfilePicker extends FrameLayout {
         super(context);
         this.listener = listener;
         this.d = context.getResources().getDisplayMetrics().density;
-        // Exact Fire TV charcoal background (zero bluish Google TV radial tint)
         useProfileBackdrop();
         setClickable(true);
         setFocusable(false);
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
-        // The TV's keyboard would open by itself over the name and take the arrow keys, so the window starts with it hidden
-        // and the screen does not pan. That is only for the start: "always hidden" is applied every time the window gets
-        // the focus back, and the keyboard's microphone opens the Google voice screen, so on coming back it hid the
-        // keyboard and dropped the dictated text. After the first moment the window leaves the keyboard as it is.
         if (context instanceof android.app.Activity) {
             final android.view.Window window = ((android.app.Activity) context).getWindow();
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
@@ -93,105 +125,106 @@ final class ProfilePicker extends FrameLayout {
         }
     }
 
-    private boolean fromSettings;
-    /** Only the first showing of the list slides in; the Edit toggle redraws it plainly. */
-    private boolean entrance = true;
+    @Override
+    protected void onDetachedFromWindow() {
+        if (pendingWelcome != null) {
+            removeCallbacks(pendingWelcome);
+            pendingWelcome = null;
+        }
+        super.onDetachedFromWindow();
+    }
 
     // ---- entry points ------------------------------------------------------------------------------------------------
-    /** First run: nobody yet, so ask for a name. Otherwise the list of people. */
+
     void start() {
         start(false);
     }
 
-    /**
-     * atLaunch: the TV has just started (or the launcher has), so the screen waits for its window to be in front before it
-     * comes in. Opened by the owner from Home (the profile button) it comes in at once: no focus event follows then, and
-     * waiting for one made the screen appear seconds after the tap.
-     */
     void start(boolean atLaunch) {
         fromSettings = false;
-        waitingToShow = false;
+        returnFocusToAdd = false;
         setAlpha(1f);
         if (Profiles.needsNameSetup(getContext())) {
-            showEditor(Profiles.active(getContext()), true);
-        } else showChooser();
+            showEditor(Profiles.active(getContext()), true, 0);
+        } else {
+            showChooser(0);
+        }
     }
 
-    private boolean waitingToShow;
-    private LinearLayout entranceCol, entranceRow;
+    void startEdit(Profiles.Profile p) {
+        startEdit(p, true);
+    }
 
-    /** The texts fade in, then each picture rises in turn. */
+    void startEdit(Profiles.Profile p, boolean returnToSettings) {
+        fromSettings = returnToSettings;
+        setAlpha(1f);
+        showEditor(p, false, 0);
+    }
+
     private void playEntrance() {
         LinearLayout col = entranceCol, row = entranceRow;
         if (col == null || row == null) return;
         entranceCol = entranceRow = null;
+        if (!motion) {
+            for (int i = 0; i < col.getChildCount(); i++) col.getChildAt(i).setAlpha(1f);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                row.getChildAt(i).setAlpha(1f);
+                row.getChildAt(i).setTranslationY(0f);
+            }
+            return;
+        }
         for (int i = 0; i < col.getChildCount(); i++) {
             View v = col.getChildAt(i);
             if (v == row) continue;
-            v.animate().alpha(1f).setStartDelay(i * 24L).setDuration(180).start();
+            v.animate().alpha(1f).setStartDelay(i * 24L).setDuration(180L)
+                    .setInterpolator(HomeTheme.EASE).start();
         }
         for (int i = 0; i < row.getChildCount(); i++) {
             View v = row.getChildAt(i);
-            v.animate().alpha(1f).translationY(0f).setStartDelay(40 + i * 24L).setDuration(250)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
+            v.animate().alpha(1f).translationY(0f).setStartDelay(40L + i * 24L).setDuration(250L)
+                    .setInterpolator(HomeTheme.EASE).start();
         }
     }
 
-    @Override
-    public void onWindowFocusChanged(boolean hasWindowFocus) {
-        super.onWindowFocusChanged(hasWindowFocus);
-        if (hasWindowFocus && waitingToShow) {
-            // Within the first minute or so after power-on the boot animation may still be fading out: wait a little longer.
-            boolean justBooted = android.os.SystemClock.elapsedRealtime() < 90_000;
-            postDelayed(this::showNow, justBooted ? 1600 : 150);
-        }
-    }
-
-    private void showNow() {
-        if (!waitingToShow) return;
-        waitingToShow = false;
-        animate().alpha(1f).setDuration(650).setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)).start();
-        playEntrance();
-    }
-
-    /** Open directly to edit a profile (p) or add one (null) from Settings. */
-    void startEdit(Profiles.Profile p) {
-        fromSettings = true;
-        showEditor(p, false);
-    }
-
-    /** Back: out of the editor to the list. The list itself cannot be left without choosing someone. */
+    /** Back: step back one screen without dropping unsaved name/avatar draft in the editor. */
     boolean onBack() {
         if (busy || page == null) return true;
         if ("avatars".equals(page.getTag())) {
-            showEditorForm();
+            returnFocusToIcon = true;
+            showEditorForm(-1);
             return true;
         }
-        if (Boolean.TRUE.equals(page.getTag())) {   // the editor
+        if (Boolean.TRUE.equals(page.getTag())) {
             if (firstRun) return true;
-            hideKeyboard();
-            if (fromSettings) {
-                leaveToSettings();
-                return true;
-            }
-            showChooser();
+            cancelEditor();
             return true;
-        }
-        if (editMode) {
-            editMode = false;
-            showChooser();
         }
         return true;
     }
 
-    // ---- the list of people --------------------------------------------------------------------------------------------
-    private void showChooser() {
-        removeAllViews();
-        // Exact Fire TV profile_picker_fragment.xml layout
-        FrameLayout stage = new FrameLayout(getContext());
-        stage.setClipChildren(false);
-        stage.setClipToPadding(false);
+    private void cancelEditor() {
+        if (busy) return;
+        hideKeyboard();
+        if (fromSettings) {
+            busy = true;
+            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            if (onSettingsReturn != null) onSettingsReturn.accept(null);
+            else listener.onChosen(Profiles.active(getContext()));
+        } else if (onCancel != null) {
+            busy = true;
+            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            onCancel.run();
+        } else {
+            returnFocusToAdd = editing == null;
+            showChooser(-1);
+        }
+    }
 
+    // ---- the list of people --------------------------------------------------------------------------------------------
+
+    private void showChooser(int direction) {
+        removeAllViews();
+        avatarFaces.clear();
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -200,8 +233,7 @@ final class ProfilePicker extends FrameLayout {
         page = col;
         col.setTag(Boolean.FALSE);
 
-        TextView heading = label(getContext().getString(editMode ? R.string.profile_pick_edit : R.string.profile_whos),
-                32, TEXT, false);
+        TextView heading = label(getContext().getString(R.string.profile_whos), 32, TEXT, false);
         LinearLayout.LayoutParams hLp = lp(0, 140, 0, 38);
         hLp.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(heading, hLp);
@@ -211,34 +243,43 @@ final class ProfilePicker extends FrameLayout {
         row.setGravity(Gravity.CENTER);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        View first = null;
+        View focusTarget = null;
         Profiles.Profile active = Profiles.active(getContext());
         List<Profiles.Profile> profiles = Profiles.list(getContext());
+        List<View> rowViews = new ArrayList<>();
         for (int i = 0; i < profiles.size(); i++) {
             Profiles.Profile p = profiles.get(i);
             android.graphics.drawable.Drawable avatar = Profiles.loadAvatarDrawable(getContext(), p, (int) (104 * d));
-            View tile = tile(avatar, p.name, false);
+            View[] faceOut = new View[1];
+            View tile = tile(avatar, p.name, false, faceOut);
+            tile.setId(View.generateViewId());
             tile.setOnClickListener(v -> choose(p));
-            tiles.put(p.id, tile);
+            avatarFaces.put(p.id, faceOut[0]);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams((int) (126 * d), ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) tLp.setMarginStart((int) (17.5f * d));
+            if (i > 0) tLp.setMarginStart((int) (14 * d));
             row.addView(tile, tLp);
-            if (active != null && p.id.equals(active.id)) first = tile;
-            else if (first == null && active == null) first = tile;
+            rowViews.add(tile);
+            if (active != null && p.id.equals(active.id)) focusTarget = tile;
+            else if (focusTarget == null && active == null) focusTarget = tile;
         }
-        View add = tile(null, getContext().getString(R.string.profile_add), true);
-        add.setOnClickListener(v -> showEditor(null, false));
+        View add = tile(null, getContext().getString(R.string.profile_add), true, null);
+        add.setId(View.generateViewId());
+        add.setOnClickListener(v -> {
+            returnFocusToAdd = true;
+            showEditor(null, false, 1);
+        });
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams((int) (126 * d), ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (!profiles.isEmpty()) addLp.setMarginStart((int) (17.5f * d));
+        if (!profiles.isEmpty()) addLp.setMarginStart((int) (14 * d));
         row.addView(add, addLp);
+        rowViews.add(add);
         col.addView(row, lp(0, 0, 0, 0));
 
         col.addView(new View(getContext()), new LinearLayout.LayoutParams(1, 0, 1f));
 
         TextView pill = button(getContext().getString(R.string.manage_accounts));
+        pill.setId(View.generateViewId());
         pill.setOnClickListener(v -> {
             if (onManageAccounts != null) onManageAccounts.run();
-            else showChooser();
         });
         pill.setPadding((int) (24 * d), 0, (int) (24 * d), 0);
         pill.setMinWidth((int) (228 * d));
@@ -246,59 +287,160 @@ final class ProfilePicker extends FrameLayout {
         pillLp.bottomMargin = (int) (72 * d);
         pillLp.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(pill, pillLp);
+
+        // Explicit D-pad graph across profiles, Add Profile, and Manage accounts.
+        for (int i = 0; i < rowViews.size(); i++) {
+            View v = rowViews.get(i);
+            v.setNextFocusUpId(v.getId());
+            v.setNextFocusDownId(pill.getId());
+            v.setNextFocusLeftId(i > 0 ? rowViews.get(i - 1).getId() : v.getId());
+            v.setNextFocusRightId(i < rowViews.size() - 1 ? rowViews.get(i + 1).getId() : v.getId());
+        }
+        View initial = returnFocusToAdd ? add : (focusTarget != null ? focusTarget : add);
+        returnFocusToAdd = false;
+        pill.setNextFocusUpId(initial.getId());
+        pill.setNextFocusDownId(pill.getId());
+        pill.setNextFocusLeftId(pill.getId());
+        pill.setNextFocusRightId(pill.getId());
+
         addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unclip(this);
-        (first != null ? first : add).requestFocus();
-        if (entrance && motion) {
-            // The first showing (after boot) comes in rather than appearing: the texts fade, each picture rises in turn.
+        initial.requestFocus();
+
+        if (entrance && motion && direction == 0) {
             entrance = false;
             entranceCol = col;
             entranceRow = row;
-            for (int i = 0; i < col.getChildCount(); i++) if (col.getChildAt(i) != row) col.getChildAt(i).setAlpha(0f);
+            for (int i = 0; i < col.getChildCount(); i++) {
+                if (col.getChildAt(i) != row) col.getChildAt(i).setAlpha(0f);
+            }
             for (int i = 0; i < row.getChildCount(); i++) {
                 row.getChildAt(i).setAlpha(0f);
                 row.getChildAt(i).setTranslationY(16 * d);
             }
-            if (!waitingToShow) playEntrance();
+            playEntrance();
+        } else {
+            entrance = false;
+            if (direction != 0) revealPage(col, direction);
         }
     }
 
-    private final java.util.Map<String, View> tiles = new java.util.HashMap<>();
-    private boolean busy;
-
     private void choose(Profiles.Profile p) {
+        if (busy) return;
         Profiles.setActive(getContext(), p.id);
-        View tile = tiles.get(p.id);
-        finish(p, tile instanceof ViewGroup ? ((ViewGroup) tile).getChildAt(0) : null);
+        finish(p, avatarFaces.get(p.id));
     }
 
-    /** Leave the selected page with the same short easing used by the launcher panes. */
+    /**
+     * Restored welcome transition: the rest of the screen fades out while the chosen circular avatar
+     * glides to the center and scales up, and "Vanakkam, <name>" rises beneath it before entering Home.
+     */
     void finish(Profiles.Profile p, View face) {
         if (busy) return;
         busy = true;
         hideKeyboard();
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-        if (!motion || page == null) {
+        final View stage = page;
+        if (face == null) face = previewHost;
+        if (!motion || stage == null || face == null || face.getWidth() == 0 || getWidth() == 0 || getHeight() == 0) {
             listener.onChosen(p);
             return;
         }
-        page.animate().alpha(0f).translationY(-8f * d).setDuration(180L)
-                .setInterpolator(HomeTheme.EASE).withEndAction(() -> listener.onChosen(p)).start();
+
+        int[] f = new int[2], me = new int[2];
+        face.getLocationInWindow(f);
+        getLocationInWindow(me);
+        final int w = face.getWidth(), h = face.getHeight();
+        final float startScale = face.getScaleX();
+        final android.graphics.drawable.Drawable avatarDraw = Profiles.loadAvatarDrawable(getContext(), p, Math.max(w, h));
+        final View big;
+        if (avatarDraw instanceof ProfileAvatar) {
+            big = new AvatarView(getContext(), p.shape, p.color, false);
+        } else {
+            ImageView iv = new ImageView(getContext());
+            iv.setImageDrawable(avatarDraw);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            big = iv;
+        }
+
+        LayoutParams lp = new LayoutParams(w, h);
+        // Align to face's visual center so scaled focused avatars start without a snap.
+        float centerX = (f[0] - me[0]) + (w * startScale) / 2f;
+        float centerY = (f[1] - me[1]) + (h * face.getScaleY()) / 2f;
+        lp.leftMargin = Math.round(centerX - w / 2f);
+        lp.topMargin = Math.round(centerY - h / 2f);
+        big.setScaleX(startScale);
+        big.setScaleY(face.getScaleY());
+        addView(big, lp);
+
+        stage.animate().cancel();
+        stage.animate().alpha(0f).setDuration(220L).setInterpolator(HomeTheme.EASE).start();
+
+        final float scale = 1.35f;
+        final float targetCenterY = getHeight() / 2f - 28f * d;
+        float dx = getWidth() / 2f - (lp.leftMargin + w / 2f);
+        float dy = targetCenterY - (lp.topMargin + h / 2f);
+        big.animate().translationX(dx).translationY(dy).scaleX(scale).scaleY(scale)
+                .setDuration(480L).setInterpolator(HomeTheme.EASE).start();
+
+        String lead = getContext().getString(R.string.profile_welcome_lead);
+        String name = p.name == null ? "" : p.name;
+        SpannableString text = new SpannableString(lead + " " + name);
+        text.setSpan(new ForegroundColorSpan(0xB3F0F0F0), 0, lead.length(), 0);
+        text.setSpan(new StyleSpan(Typeface.BOLD), lead.length() + 1, text.length(), 0);
+
+        TextView greet = label("", 28, TEXT, false);
+        greet.setTypeface(boldFace());
+        greet.setMaxLines(1);
+        greet.setEllipsize(TextUtils.TruncateAt.END);
+        greet.setMaxWidth((int) (720 * d));
+        greet.setText(text);
+        LayoutParams gp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+        gp.topMargin = (int) (targetCenterY + h * scale / 2f + 24f * d);
+        addView(greet, gp);
+        greet.setAlpha(0f);
+        greet.setTranslationY(16f * d);
+        greet.animate().alpha(1f).translationY(0f).setStartDelay(160L).setDuration(340L)
+                .setInterpolator(HomeTheme.EASE).start();
+
+        pendingWelcome = () -> {
+            pendingWelcome = null;
+            if (isAttachedToWindow()) listener.onChosen(p);
+        };
+        postDelayed(pendingWelcome, WELCOME_HOLD_MS);
     }
 
-    private void showEditor(Profiles.Profile p, boolean first) {
+    private Typeface boldFace() {
+        try {
+            return getContext().getResources().getFont(R.font.elvansans_bold_font);
+        } catch (Exception e) {
+            return UiFont.get(getContext(), R.string.font_medium);
+        }
+    }
+
+    // ---- editor ------------------------------------------------------------------------------------------------------
+
+    private void showEditor(Profiles.Profile p, boolean first, int direction) {
         editing = p;
         firstRun = first;
         shape = p == null ? 0 : p.shape;
         color = p == null ? 4 : p.color;
+        avatarEdited = false;
+        returnFocusToIcon = false;
         draftName = first || p == null ? "" : p.name;
-        showEditorForm();
+        showEditorForm(direction);
     }
 
-    private void showEditorForm() {
+    private void showEditorForm(int direction) {
         removeAllViews();
         shapeChoices.clear();
+        swatchViews.clear();
         colorChoices = null;
+        doneBtn = null;
+        previewAvatarView = null;
+        previewPhotoView = null;
+
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setPadding(0, (int) (72 * d), 0, (int) (72 * d));
@@ -317,13 +459,17 @@ final class ProfilePicker extends FrameLayout {
         previewHost = new FrameLayout(getContext());
         form.addView(previewHost, new LinearLayout.LayoutParams((int) (104 * d), (int) (104 * d)));
         refreshPreview();
+
         LinearLayout fields = new LinearLayout(getContext());
         fields.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams fieldsLp = new LinearLayout.LayoutParams((int) (228 * d), ViewGroup.LayoutParams.WRAP_CONTENT);
         fieldsLp.leftMargin = (int) (44 * d);
         form.addView(fields, fieldsLp);
+
         nameField = new EditText(getContext());
+        nameField.setId(View.generateViewId());
         nameField.setText(draftName);
+        nameField.setSelection(draftName.length());
         nameField.setHint(R.string.profile_name_hint);
         nameField.setHintTextColor(DIM);
         nameField.setTextColor(TEXT);
@@ -338,13 +484,27 @@ final class ProfilePicker extends FrameLayout {
         nameField.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         nameField.setShowSoftInputOnFocus(false);
         nameField.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
-        nameField.setBackground(focusBg(0xFF474747, 0xFF666666, 20));
+        nameField.setBackground(inputFocusBg());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            GradientDrawable cursor = new GradientDrawable();
+            cursor.setSize(Math.max(2, Math.round(2 * d)), Math.round(20 * d));
+            cursor.setColor(TEXT);
+            nameField.setTextCursorDrawable(cursor);
+        }
+        nameField.setCursorVisible(!draftName.isEmpty());
+        nameField.setOnFocusChangeListener((v, focused) ->
+                nameField.setCursorVisible(focused && nameField.length() > 0));
         nameField.setOnClickListener(v -> {
+            nameField.setCursorVisible(true);
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.showSoftInput(nameField, 0);
         });
-        nameField.setOnEditorActionListener((v, action, event) -> { hideKeyboard(); return true; });
+        nameField.setOnEditorActionListener((v, action, event) -> {
+            hideKeyboard();
+            return true;
+        });
         fields.addView(nameField, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (40 * d)));
+
         TextView icon = button(getContext().getString(R.string.profile_icon));
         icon.setId(View.generateViewId());
         icon.setOnClickListener(v -> {
@@ -352,39 +512,83 @@ final class ProfilePicker extends FrameLayout {
             hideKeyboard();
             showAvatarChooser();
         });
-        nameField.setNextFocusDownId(icon.getId());
-        nameField.setOnKeyListener((v, code, event) -> {
-            if (code != KeyEvent.KEYCODE_DPAD_DOWN || event.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (icon.requestFocus()) playSoundEffect(android.view.SoundEffectConstants.NAVIGATION_DOWN);
-            return true;
-        });
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (40 * d));
         iconLp.topMargin = (int) (12 * d);
         fields.addView(icon, iconLp);
         col.addView(form, lp(0, 68, 0, 0));
+
         col.addView(new View(getContext()), new LinearLayout.LayoutParams(1, 0, 1f));
         LinearLayout buttons = new LinearLayout(getContext());
         buttons.setGravity(Gravity.CENTER);
+        TextView cancel = null;
         if (!firstRun) {
-            TextView cancel = button(getContext().getString(R.string.profile_cancel));
-            cancel.setOnClickListener(v -> { hideKeyboard(); if (fromSettings) leaveToSettings(); else showChooser(); });
+            cancel = button(getContext().getString(R.string.profile_cancel));
+            cancel.setId(View.generateViewId());
+            cancel.setOnClickListener(v -> cancelEditor());
             buttons.addView(cancel, new LinearLayout.LayoutParams((int) (168 * d), (int) (36 * d)));
         }
         TextView save = button(getContext().getString(R.string.profile_save));
+        save.setId(View.generateViewId());
         save.setOnClickListener(v -> save());
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams((int) (168 * d), (int) (36 * d));
         saveLp.leftMargin = firstRun ? 0 : (int) (12 * d);
         buttons.addView(save, saveLp);
         col.addView(buttons);
+
+        // Explicit focus graph: zero stray diagonal jumps or off-screen escapes.
+        nameField.setNextFocusUpId(nameField.getId());
+        nameField.setNextFocusDownId(icon.getId());
+        nameField.setNextFocusLeftId(nameField.getId());
+        nameField.setNextFocusRightId(nameField.getId());
+        nameField.setOnKeyListener((v, code, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_UP) return true;
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (icon.requestFocus()) playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN);
+                return true;
+            }
+            if (nameField.length() == 0 && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                return true;
+            }
+            return false;
+        });
+        icon.setNextFocusUpId(nameField.getId());
+        icon.setNextFocusDownId(save.getId());
+        icon.setNextFocusLeftId(icon.getId());
+        icon.setNextFocusRightId(icon.getId());
+        if (cancel != null) {
+            cancel.setNextFocusUpId(icon.getId());
+            cancel.setNextFocusDownId(cancel.getId());
+            cancel.setNextFocusLeftId(cancel.getId());
+            cancel.setNextFocusRightId(save.getId());
+            save.setNextFocusLeftId(cancel.getId());
+        } else {
+            save.setNextFocusLeftId(save.getId());
+        }
+        save.setNextFocusUpId(icon.getId());
+        save.setNextFocusDownId(save.getId());
+        save.setNextFocusRightId(save.getId());
+
         addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unclip(this);
-        nameField.requestFocus();
-        revealPage(col);
+        if (returnFocusToIcon) {
+            returnFocusToIcon = false;
+            icon.requestFocus();
+        } else {
+            nameField.requestFocus();
+        }
+        revealPage(col, direction);
     }
+
+    // ---- avatar chooser ----------------------------------------------------------------------------------------------
 
     private void showAvatarChooser() {
         removeAllViews();
         shapeChoices.clear();
+        swatchViews.clear();
+        previewAvatarView = null;
+        previewPhotoView = null;
+
         LinearLayout col = column();
         page = col;
         col.setTag("avatars");
@@ -392,6 +596,7 @@ final class ProfilePicker extends FrameLayout {
         previewHost = new FrameLayout(getContext());
         col.addView(previewHost, new LinearLayout.LayoutParams((int) (88 * d), (int) (88 * d)));
         refreshPreview();
+
         LinearLayout grid = new LinearLayout(getContext());
         grid.setOrientation(LinearLayout.VERTICAL);
         for (int row = 0; row < (ProfileAvatar.CHARACTERS + 4) / 5; row++) {
@@ -400,12 +605,20 @@ final class ProfilePicker extends FrameLayout {
             for (int i = row * 5; i < Math.min(ProfileAvatar.CHARACTERS, row * 5 + 5); i++) {
                 final int index = i;
                 AvatarView choice = new AvatarView(getContext(), i, color, true);
+                choice.setId(View.generateViewId());
                 choice.setFocusable(true);
                 choice.setContentDescription(i == ProfileAvatar.JAI_CHARACTER ? "Jai" : Integer.toString(i + 1));
-                choice.setOnClickListener(v -> { shape = index; refreshPreview(); refreshShapes(); });
+                choice.setOnClickListener(v -> {
+                    shape = index;
+                    avatarEdited = true;
+                    refreshPreview();
+                    refreshShapes();
+                });
                 choice.setOnFocusChangeListener((v, focused) -> {
+                    long dur = motion ? 150L : 0L;
+                    v.animate().cancel();
                     v.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f)
-                            .setDuration(motion ? 150L : 0L).setInterpolator(HomeTheme.EASE).start();
+                            .setDuration(dur).setInterpolator(HomeTheme.EASE).start();
                     v.invalidate();
                 });
                 shapeChoices.add(choice);
@@ -416,88 +629,175 @@ final class ProfilePicker extends FrameLayout {
             grid.addView(line);
         }
         col.addView(grid, lp(0, 16, 0, 0));
+
         colorChoices = new LinearLayout(getContext());
         colorChoices.setGravity(Gravity.CENTER);
         for (int i = 0; i < ProfileAvatar.GRADIENTS.length; i++) {
             final int index = i;
-            View swatch = new View(getContext());
-            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, ProfileAvatar.GRADIENTS[i]);
-            bg.setShape(GradientDrawable.OVAL);
-            swatch.setBackground(bg);
+            SwatchView swatch = new SwatchView(getContext(), i);
+            swatch.setId(View.generateViewId());
             swatch.setFocusable(true);
-            swatch.setOnClickListener(v -> { color = index; refreshPreview(); refreshShapes(); });
-            swatch.setOnFocusChangeListener((v, focused) -> v.animate().scaleX(focused ? 1.15f : 1f)
-                    .scaleY(focused ? 1.15f : 1f).setDuration(motion ? 120L : 0L).start());
-            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams((int) (30 * d), (int) (30 * d));
-            swatchLp.setMargins((int) (6 * d), 0, (int) (6 * d), 0);
+            swatch.setClickable(true);
+            swatch.setOnClickListener(v -> {
+                if (shape == ProfileAvatar.JAI_CHARACTER) return;
+                color = index;
+                avatarEdited = true;
+                refreshPreview();
+                refreshShapes();
+            });
+            swatch.setOnFocusChangeListener((v, focused) -> {
+                long dur = motion ? 120L : 0L;
+                v.animate().cancel();
+                v.animate().scaleX(focused ? 1.16f : 1f).scaleY(focused ? 1.16f : 1f)
+                        .setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+                v.invalidate();
+            });
+            swatchViews.add(swatch);
+            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams((int) (32 * d), (int) (32 * d));
+            swatchLp.setMargins((int) (5 * d), 0, (int) (5 * d), 0);
             colorChoices.addView(swatch, swatchLp);
         }
         col.addView(colorChoices, lp(0, 16, 0, 0));
-        TextView done = button(getContext().getString(R.string.profile_done));
-        done.setOnClickListener(v -> showEditorForm());
+
+        doneBtn = button(getContext().getString(R.string.profile_done));
+        doneBtn.setId(View.generateViewId());
+        doneBtn.setOnClickListener(v -> {
+            returnFocusToIcon = true;
+            showEditorForm(-1);
+        });
         LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams((int) (228 * d), (int) (36 * d));
         doneLp.topMargin = (int) (24 * d);
-        col.addView(done, doneLp);
+        col.addView(doneBtn, doneLp);
+
+        wireAvatarFocusGraph();
+
         addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unclip(this);
         refreshShapes();
         shapeChoices.get(Math.max(0, Math.min(shape, shapeChoices.size() - 1))).requestFocus();
-        revealPage(col);
+        revealPage(col, 1);
+    }
+
+    private void wireAvatarFocusGraph() {
+        final int cols = 5;
+        for (int i = 0; i < shapeChoices.size(); i++) {
+            View v = shapeChoices.get(i);
+            int r = i / cols, c = i % cols;
+            v.setNextFocusLeftId(c > 0 ? shapeChoices.get(i - 1).getId() : v.getId());
+            v.setNextFocusRightId(c < cols - 1 && i + 1 < shapeChoices.size() ? shapeChoices.get(i + 1).getId() : v.getId());
+            v.setNextFocusUpId(r > 0 ? shapeChoices.get(i - cols).getId() : v.getId());
+            if (i + cols < shapeChoices.size()) {
+                v.setNextFocusDownId(shapeChoices.get(i + cols).getId());
+            }
+        }
+        for (int i = 0; i < swatchViews.size(); i++) {
+            View v = swatchViews.get(i);
+            v.setNextFocusLeftId(i > 0 ? swatchViews.get(i - 1).getId() : v.getId());
+            v.setNextFocusRightId(i < swatchViews.size() - 1 ? swatchViews.get(i + 1).getId() : v.getId());
+            int avatarCol = Math.min(4, i / 2);
+            int upIdx = Math.min(shapeChoices.size() - 1, cols + avatarCol);
+            v.setNextFocusUpId(shapeChoices.get(upIdx).getId());
+            v.setNextFocusDownId(doneBtn.getId());
+        }
+        doneBtn.setNextFocusLeftId(doneBtn.getId());
+        doneBtn.setNextFocusRightId(doneBtn.getId());
+        doneBtn.setNextFocusDownId(doneBtn.getId());
     }
 
     private void save() {
+        if (busy) return;
         String name = Profiles.clean(nameField.getText().toString());
         if (name.isEmpty()) {
             nameField.requestFocus();
             nameField.setHintTextColor(0xFFF28B82);
             return;
         }
+        busy = true;
         hideKeyboard();
+        setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         Profiles.Profile saved;
         if (editing == null) {
             saved = Profiles.add(getContext(), name, shape, color);
         } else {
-            Profiles.update(getContext(), editing.id, name, shape, color);
-            saved = new Profiles.Profile(editing.id, name, shape, color);
+            int saveShape = avatarEdited ? shape : editing.shape;
+            int saveColor = avatarEdited ? color : editing.color;
+            Profiles.update(getContext(), editing.id, name, saveShape, saveColor);
+            saved = new Profiles.Profile(editing.id, name, saveShape, saveColor);
         }
-        if (firstRun || editing == null) {
+        if (fromSettings) {
+            if (onSettingsReturn != null) onSettingsReturn.accept(saved);
+            else listener.onChosen(Profiles.active(getContext()));
+        } else if (firstRun || editing == null) {
             Profiles.setActive(getContext(), saved.id);
-            finish(saved, null);
-        } else if (fromSettings) {
-            leaveToSettings();
+            busy = false;
+            finish(saved, previewHost);
         } else {
-            showChooser();
+            busy = false;
+            setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
+            showChooser(-1);
         }
-    }
-
-    /** Opened from Settings: the editor is the whole job, so leaving it closes the screen (the launcher gets the profile in use). */
-    private void leaveToSettings() {
-        Profiles.Profile act = Profiles.active(getContext());
-        if (act != null) listener.onChosen(act);
-        else showChooser();
     }
 
     private void refreshPreview() {
-        ((FrameLayout) previewHost).removeAllViews();
-        ((FrameLayout) previewHost).addView(new AvatarView(getContext(), shape, color, false),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (previewHost == null) return;
+        boolean showExistingPhoto = !avatarEdited && editing != null
+                && Profiles.photoFile(getContext(), editing.id).exists()
+                && Profiles.photoFile(getContext(), editing.id).length() > 0;
+        if (showExistingPhoto) {
+            if (previewPhotoView == null) {
+                previewHost.removeAllViews();
+                previewAvatarView = null;
+                previewPhotoView = new ImageView(getContext());
+                previewPhotoView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                previewHost.addView(previewPhotoView, new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            previewPhotoView.setImageDrawable(Profiles.loadAvatarDrawable(
+                    getContext(), editing, Math.max((int) (104 * d), 96)));
+            return;
+        }
+        if (previewAvatarView == null) {
+            previewHost.removeAllViews();
+            previewPhotoView = null;
+            previewAvatarView = new AvatarView(getContext(), shape, color, false);
+            previewHost.addView(previewAvatarView, new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            previewAvatarView.set(shape, color, false);
+        }
     }
 
-    /** The shape choices wear the colour chosen. */
+    /** Updates character choices, swatch rings, and focus targets when switching between Jai and colored avatars. */
     private void refreshShapes() {
-        for (int i = 0; i < shapeChoices.size(); i++) shapeChoices.get(i).set(i, color, i == shape);
+        for (int i = 0; i < shapeChoices.size(); i++) {
+            shapeChoices.get(i).set(i, color, i == shape);
+        }
+        boolean editable = shape != ProfileAvatar.JAI_CHARACTER;
         if (colorChoices != null) {
-            boolean editable = shape != ProfileAvatar.JAI_CHARACTER;
-            colorChoices.setAlpha(editable ? 1f : .25f);
-            for (int i = 0; i < colorChoices.getChildCount(); i++) {
-                colorChoices.getChildAt(i).setFocusable(editable);
-                colorChoices.getChildAt(i).setEnabled(editable);
+            colorChoices.animate().cancel();
+            if (motion) colorChoices.animate().alpha(editable ? 1f : .25f).setDuration(150L).setInterpolator(HomeTheme.EASE).start();
+            else colorChoices.setAlpha(editable ? 1f : .25f);
+            for (int i = 0; i < swatchViews.size(); i++) {
+                SwatchView sw = swatchViews.get(i);
+                sw.setChosen(editable && i == color);
+                sw.setFocusable(editable);
+                sw.setEnabled(editable);
+            }
+        }
+        if (doneBtn != null) {
+            int activeSwatchId = (editable && !swatchViews.isEmpty())
+                    ? swatchViews.get(Math.max(0, Math.min(color, swatchViews.size() - 1))).getId()
+                    : shapeChoices.get(Math.max(0, Math.min(shape, shapeChoices.size() - 1))).getId();
+            doneBtn.setNextFocusUpId(activeSwatchId);
+            for (int i = 5; i < shapeChoices.size(); i++) {
+                int target = editable ? swatchViews.get(Math.min(swatchViews.size() - 1, (i - 5) * 2)).getId() : doneBtn.getId();
+                shapeChoices.get(i).setNextFocusDownId(target);
             }
         }
     }
 
     // ---- pieces ------------------------------------------------------------------------------------------------------
-    /** A view that grows when focused (or draws a ring) must not be cut off by the box of the row it is in. */
+
     private static void unclip(View v) {
         if (!(v instanceof ViewGroup)) return;
         ViewGroup g = (ViewGroup) v;
@@ -526,12 +826,11 @@ final class ProfilePicker extends FrameLayout {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setGravity(Gravity.CENTER);
         t.setIncludeFontPadding(false);
-        t.setTypeface(UiFont.get(getContext(), bold ? R.string.font_medium : R.string.font_regular));
+        t.setTypeface(bold ? boldFace() : UiFont.get(getContext(), R.string.font_regular));
         return t;
     }
 
-    /** One person in the list: Fire TV focus_plate.xml + add_button_circle.xml (zero radial glow). */
-    private View tile(android.graphics.drawable.Drawable avatar, String name, boolean plus) {
+    private View tile(android.graphics.drawable.Drawable avatar, String name, boolean plus, View[] faceOut) {
         LinearLayout t = new LinearLayout(getContext());
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -563,28 +862,29 @@ final class ProfilePicker extends FrameLayout {
                     new int[]{0xFF2A2A2A, 0xFF4A4A4A});
             bg.setShape(GradientDrawable.OVAL);
             circle.setBackground(bg);
-            android.widget.ImageView plusIcon = new android.widget.ImageView(getContext());
+            ImageView plusIcon = new ImageView(getContext());
             plusIcon.setImageResource(R.drawable.ic_add_nav);
-            plusIcon.setColorFilter(0xFFC2C2C2);
+            plusIcon.setColorFilter(DIM);
             int iconSz = (int) (36 * d);
             circle.addView(plusIcon, new LayoutParams(iconSz, iconSz, Gravity.CENTER));
             inner = circle;
         } else if (avatar instanceof ProfileAvatar) {
             inner = new AvatarView(getContext(), (ProfileAvatar) avatar);
         } else {
-            android.widget.ImageView iv = new android.widget.ImageView(getContext());
+            ImageView iv = new ImageView(getContext());
             iv.setImageDrawable(avatar);
-            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             inner = iv;
         }
         inner.setElevation(4 * d);
         plateFrame.addView(inner, new LayoutParams(innerSize, innerSize, Gravity.CENTER));
+        if (faceOut != null) faceOut[0] = inner;
         t.addView(plateFrame, new LinearLayout.LayoutParams(plateSize, plateSize));
 
         TextView label = label(shortLabel(name), 14, DIM, false);
         label.setMaxLines(2);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setEllipsize(TextUtils.TruncateAt.END);
         label.setMaxWidth((int) (104 * d));
         t.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) {{
             topMargin = (int) (15 * d);
@@ -592,10 +892,13 @@ final class ProfilePicker extends FrameLayout {
 
         float focusScale = 116f / 104f;
         t.setOnFocusChangeListener((x, f) -> {
+            long dur = motion ? (f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS) : 0L;
             focusPlate.animate().cancel();
-            focusPlate.animate().alpha(f ? 1f : 0f).setDuration(f ? 250 : 85).start();
+            focusPlate.animate().alpha(f ? 1f : 0f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+            inner.animate().cancel();
             inner.animate().scaleX(f ? focusScale : 1f).scaleY(f ? focusScale : 1f)
-                    .setDuration(f ? 250 : 85).start();
+                    .setDuration(dur).setInterpolator(HomeTheme.EASE).start();
+            label.setTypeface(UiFont.get(getContext(), f ? R.string.font_medium : R.string.font_regular));
             label.setTextColor(f ? TEXT : DIM);
             plateFrame.setSelected(f);
             plateFrame.invalidate();
@@ -604,50 +907,7 @@ final class ProfilePicker extends FrameLayout {
     }
 
     private static String shortLabel(String name) {
-        if (name == null) return "";
-        String t = name.trim();
-        if (t.length() <= 13) return t;
-        int space = t.indexOf(' ');
-        return space > 0 ? t.substring(0, space) : t;
-    }
-
-    private android.graphics.drawable.GradientDrawable makeRadialGlow(int color) {
-        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-        gd.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
-        gd.setGradientRadius(68 * d);
-        int soft = (color & 0x00FFFFFF) | 0x4D000000;
-        gd.setColors(new int[]{soft, soft & 0x00FFFFFF});
-        return gd;
-    }
-
-    /** Picks a soft ambient glow color from the avatar photo, or crisp white if dark/monochrome. */
-    private static int sampleGlowColor(android.graphics.drawable.Drawable d) {
-        if (d instanceof android.graphics.drawable.BitmapDrawable) {
-            android.graphics.Bitmap bmp = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
-            if (bmp != null && !bmp.isRecycled()) {
-                float[] hsv = new float[3];
-                int stepX = Math.max(1, bmp.getWidth() / 12);
-                int stepY = Math.max(1, bmp.getHeight() / 12);
-                long rSum = 0, gSum = 0, bSum = 0, count = 0;
-                for (int y = 0; y < bmp.getHeight(); y += stepY) {
-                    for (int x = 0; x < bmp.getWidth(); x += stepX) {
-                        int c = bmp.getPixel(x, y);
-                        if (Color.alpha(c) < 128) continue;
-                        Color.colorToHSV(c, hsv);
-                        if (hsv[1] > 0.25f && hsv[2] > 0.25f) {
-                            rSum += Color.red(c);
-                            gSum += Color.green(c);
-                            bSum += Color.blue(c);
-                            count++;
-                        }
-                    }
-                }
-                if (count > 0) {
-                    return Color.argb(0x88, (int) (rSum / count), (int) (gSum / count), (int) (bSum / count));
-                }
-            }
-        }
-        return 0x66FFFFFF;
+        return HomeTheme.shortLabel(name);
     }
 
     private TextView button(String text) {
@@ -661,23 +921,24 @@ final class ProfilePicker extends FrameLayout {
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(HomeTheme.GRAY_500);
         normal.setCornerRadius(20 * d);
-        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focused);
         s.addState(new int[]{}, normal);
         b.setBackground(s);
-        b.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{0xFF000000, TEXT}));
+        b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{HomeTheme.BG_BASE, TEXT}));
         return b;
     }
 
-    private android.graphics.drawable.Drawable focusBg(int normal, int focused, int radiusDp) {
-        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+    private android.graphics.drawable.Drawable inputFocusBg() {
+        StateListDrawable s = new StateListDrawable();
         GradientDrawable f = new GradientDrawable();
-        f.setColor(focused);
-        f.setCornerRadius(radiusDp * d);
+        f.setColor(0xFF525252);
+        f.setCornerRadius(20 * d);
+        f.setStroke(Math.max(2, Math.round(2 * d)), TEXT);
         GradientDrawable n = new GradientDrawable();
-        n.setColor(normal);
-        n.setCornerRadius(radiusDp * d);
+        n.setColor(0xFF3F3F3F);
+        n.setCornerRadius(20 * d);
         s.addState(new int[]{android.R.attr.state_focused}, f);
         s.addState(new int[]{}, n);
         return s;
@@ -688,68 +949,101 @@ final class ProfilePicker extends FrameLayout {
         if (imm != null && nameField != null) imm.hideSoftInputFromWindow(nameField.getWindowToken(), 0);
     }
 
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent event) {
-        return super.dispatchKeyEvent(event);
-    }
-
-    /** A profile's picture as a view: also the plain "+" circle (shape -1), and the shape choices of the editor (small, ringed when chosen). */
+    /** Reuses a single ProfileAvatar instance per view to avoid per-frame allocations during focus scales. */
     private static final class AvatarView extends View {
         private int shape, color;
-        private boolean choice, chosen;
-        private ProfileAvatar fixed;
+        private boolean chosen;
+        private ProfileAvatar avatar;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
+        private final RectF bounds = new RectF();
 
         AvatarView(Context c, int shape, int color, boolean choice) {
             super(c);
             set(shape, color, false);
-            this.choice = choice;
         }
 
         AvatarView(Context c, ProfileAvatar avatar) {
             super(c);
-            this.fixed = avatar;
+            this.avatar = avatar;
+            this.shape = avatar.character();
+            this.color = avatar.gradient();
         }
 
         void set(int shape, int color, boolean chosen) {
+            boolean needRebuild = avatar == null || this.shape != shape
+                    || (shape != ProfileAvatar.JAI_CHARACTER && this.color != color);
             this.shape = shape;
             this.color = color;
             this.chosen = chosen;
+            if (needRebuild) {
+                avatar = new ProfileAvatar(getContext(), shape, color, 0);
+            }
             invalidate();
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float d = getResources().getDisplayMetrics().density;
-            RectF b = new RectF(0, 0, getWidth(), getHeight());
-            if (fixed != null) {
-                fixed.setBounds(0, 0, getWidth(), getHeight());
-                fixed.draw(canvas);
-            } else if (shape < 0) {   // the "add" tile: a dark circle with a plus
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0xFF2A2B2E);
-                canvas.drawCircle(b.centerX(), b.centerY(), Math.min(b.width(), b.height()) / 2f, paint);
-                paint.setColor(0xFFE8EAED);
-                float g = b.width() * 0.3f, t = 3 * d;
-                canvas.drawRoundRect(b.centerX() - g / 2, b.centerY() - t / 2, b.centerX() + g / 2, b.centerY() + t / 2, t, t, paint);
-                canvas.drawRoundRect(b.centerX() - t / 2, b.centerY() - g / 2, b.centerX() + t / 2, b.centerY() + g / 2, t, t, paint);
-            } else {
-                ProfileAvatar a = new ProfileAvatar(getContext(), shape, color, 0);
-                a.setBounds(0, 0, getWidth(), getHeight());
-                a.draw(canvas);
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            bounds.set(0, 0, w, h);
+            if (avatar != null) {
+                avatar.setBounds(0, 0, w, h);
+                avatar.draw(canvas);
             }
             if (isSelected() || isFocused() || chosen) {
+                float d = getResources().getDisplayMetrics().density;
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(3 * d);
-                paint.setColor(chosen || isSelected() ? 0xFFFFFFFF : 0x80FFFFFF);
-                canvas.drawCircle(b.centerX(), b.centerY(), Math.min(b.width(), b.height()) / 2f - 1.5f * d, paint);
+                paint.setStrokeWidth(3f * d);
+                paint.setColor(chosen || isSelected() ? 0xFFFFFFFF : 0x99FFFFFF);
+                float r = Math.min(w, h) / 2f - 1.5f * d;
+                canvas.drawCircle(bounds.centerX(), bounds.centerY(), r, paint);
             }
         }
     }
 
-    void setOnManageAccounts(Runnable r) {
-        this.onManageAccounts = r;
-    }
+    /** Color swatch with a crisp selection & focus ring so the active gradient is always visible. */
+    private static final class SwatchView extends View {
+        private final int gradientIndex;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private boolean chosen;
 
+        SwatchView(Context c, int gradientIndex) {
+            super(c);
+            this.gradientIndex = gradientIndex;
+            fill.setStyle(Paint.Style.FILL);
+            ring.setStyle(Paint.Style.STROKE);
+        }
+
+        void setChosen(boolean chosen) {
+            if (this.chosen == chosen) return;
+            this.chosen = chosen;
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            float d = getResources().getDisplayMetrics().density;
+            float pad = 3f * d;
+            bounds.set(pad, pad, w - pad, h - pad);
+            fill.setShader(ProfileAvatar.gradientShader(gradientIndex, bounds));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float d = getResources().getDisplayMetrics().density;
+            float cx = w / 2f, cy = h / 2f;
+            float radius = Math.min(w, h) / 2f - 3f * d;
+            canvas.drawCircle(cx, cy, radius, fill);
+            if (chosen || isFocused()) {
+                ring.setStrokeWidth(2.2f * d);
+                ring.setColor(isFocused() ? 0xFFFFFFFF : 0xCCFFFFFF);
+                canvas.drawCircle(cx, cy, Math.min(w, h) / 2f - 1.2f * d, ring);
+            }
+        }
+    }
 }

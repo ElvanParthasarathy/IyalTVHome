@@ -59,6 +59,8 @@ final class LauncherSettingsPanel extends LinearLayout {
     private View selected;
     private ValueAnimator scrollAnim;
     private CharSequence pageHint = "";
+    private int fallbackIconRes = R.drawable.ic_tile_system;
+    private CharSequence fallbackHint = "";
     private CharSequence pendingDetail;
     private CharSequence shownDetail;
     private final Runnable detailSwap = new Runnable() {
@@ -166,12 +168,17 @@ final class LauncherSettingsPanel extends LinearLayout {
     private int dp(int value) { return Math.round(density * value); }
     private LayoutParams column(int weight) { return new LayoutParams(0, LayoutParams.MATCH_PARENT, weight); }
 
+    void setFallbackPage(int iconRes, CharSequence hint) {
+        fallbackIconRes = iconRes != 0 ? iconRes : R.drawable.ic_tile_system;
+        fallbackHint = hint != null ? hint : "";
+    }
+
     void setPage(CharSequence title) {
         category.setText(title);
         stickyHeader.setText(title.toString().toUpperCase(
                 getResources().getConfiguration().getLocales().get(0)));
-        int categoryIcon = R.drawable.ic_tile_system;
-        pageHint = "";
+        int categoryIcon = fallbackIconRes;
+        pageHint = fallbackHint;
         int[][] pages = {
             {R.string.about_update_title, R.drawable.ic_tile_update, R.string.update_hint},
             {R.string.about_app_title, R.drawable.ic_tile_about, R.string.about_hint},

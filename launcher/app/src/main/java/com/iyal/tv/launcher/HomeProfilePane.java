@@ -60,6 +60,11 @@ final class HomeProfilePane {
     }
     private final int peekShiftPx;
     private boolean lastPeekMode = true;
+    private boolean motion = true;
+
+    void setMotionEnabled(boolean enabled) {
+        this.motion = enabled;
+    }
 
     HomeProfilePane(Activity activity, HomeTheme theme, Callbacks callbacks) {
         this.activity = activity;
@@ -91,6 +96,22 @@ final class HomeProfilePane {
                 : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     }
 
+    void resetPeek() {
+        lastPeekMode = true;
+        if (heading != null) {
+            heading.animate().cancel();
+            heading.setAlpha(0f);
+            heading.setVisibility(View.INVISIBLE);
+        }
+        if (manageBtn != null) {
+            manageBtn.animate().cancel();
+            manageBtn.setAlpha(0f);
+            manageBtn.setVisibility(View.INVISIBLE);
+            manageBtn.setFocusable(false);
+        }
+        root.setTranslationY(peekShiftPx);
+    }
+
     void applyFloat(float progress) {
         float clamped = HomeTheme.clamp01(progress);
         // Slide the entire pane (heading + avatar row + button) as one unit, matching
@@ -114,13 +135,20 @@ final class HomeProfilePane {
     private void fadeChrome(View v, boolean show, long durationMs) {
         if (v == null) return;
         v.animate().cancel();
+        long dur = motion ? durationMs : 0L;
         if (show) {
             v.setVisibility(View.VISIBLE);
-            v.animate().alpha(1f).setDuration(durationMs).setInterpolator(HomeTheme.EASE).start();
+            if (dur == 0L) v.setAlpha(1f);
+            else v.animate().alpha(1f).setDuration(dur).setInterpolator(HomeTheme.EASE).start();
         } else {
-            v.animate().alpha(0f).setDuration(durationMs).withEndAction(() -> {
+            if (dur == 0L) {
+                v.setAlpha(0f);
                 if (lastPeekMode) v.setVisibility(View.INVISIBLE);
-            }).start();
+            } else {
+                v.animate().alpha(0f).setDuration(dur).setInterpolator(HomeTheme.EASE).withEndAction(() -> {
+                    if (lastPeekMode) v.setVisibility(View.INVISIBLE);
+                }).start();
+            }
         }
     }
 
@@ -321,17 +349,18 @@ final class HomeProfilePane {
         float focusScale = 116f / HomeTheme.PROFILE_AVATAR_DP;
         float labelShiftPx = theme.dp(11); // 122dp -> 133dp (profile_name_selected_margin_top)
         col.setOnFocusChangeListener((v, f) -> {
+            long dur = motion ? (f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS) : 0L;
             focusPlate.animate().cancel();
             focusPlate.animate().alpha(f ? 1f : 0f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setDuration(dur)
                     .setInterpolator(HomeTheme.EASE).start();
             inner.animate().cancel();
             inner.animate().scaleX(f ? focusScale : 1f).scaleY(f ? focusScale : 1f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setDuration(dur)
                     .setInterpolator(HomeTheme.EASE).start();
             tv.animate().cancel();
             tv.animate().translationY(f ? labelShiftPx : 0f)
-                    .setDuration(f ? HomeTheme.FOCUS_UP_MS : HomeTheme.FOCUS_DOWN_MS)
+                    .setDuration(dur)
                     .setInterpolator(HomeTheme.EASE).start();
             tv.setMaxWidth(theme.dp(f ? 108 : 100));
             tv.setTypeface(f ? theme.fontMedium : theme.fontRegular);
