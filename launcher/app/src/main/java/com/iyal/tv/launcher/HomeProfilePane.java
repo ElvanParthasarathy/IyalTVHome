@@ -41,6 +41,23 @@ final class HomeProfilePane {
     private LinearLayout row;
     private TextView manageBtn;
     private View firstAvatar;
+    private String boundProfiles;
+
+    private String profileSignature(boolean isTamil) {
+        StringBuilder key = new StringBuilder(Boolean.toString(isTamil));
+        Profiles.Profile active = Profiles.active(activity);
+        key.append('|').append(active == null ? "" : active.id);
+        for (Profiles.Profile profile : Profiles.list(activity)) {
+            key.append('|').append(profile.id).append(':').append(profile.name)
+                    .append(':').append(profile.shape).append(':').append(profile.color)
+                    .append(':').append(Profiles.photoFile(activity, profile.id).lastModified());
+        }
+        return key.toString();
+    }
+
+    boolean hasCurrentProfiles(boolean isTamil) {
+        return root.getChildCount() > 0 && profileSignature(isTamil).equals(boundProfiles);
+    }
     private final int peekShiftPx;
     private boolean lastPeekMode = true;
 
@@ -116,6 +133,7 @@ final class HomeProfilePane {
     }
 
     void rebuild(View profileDockBtn, boolean isTamil) {
+        boundProfiles = profileSignature(isTamil);
         root.removeAllViews();
         firstAvatar = null;
         heading = null;

@@ -721,7 +721,10 @@ final class HomeShell {
 
     void refreshProfile() {
         navBar.refreshProfile();
-        if (mode == Mode.PROFILE) profilePane.rebuild(navBar.profileBtn(), isTamil);
+        if (mode == Mode.PROFILE && !profilePane.hasCurrentProfiles(isTamil)) {
+            profilePane.rebuild(navBar.profileBtn(), isTamil);
+            profilePane.applyFloat(spring.target());
+        }
     }
 
     void refreshStatus() {
