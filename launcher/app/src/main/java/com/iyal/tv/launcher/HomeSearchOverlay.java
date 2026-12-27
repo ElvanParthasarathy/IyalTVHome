@@ -250,23 +250,18 @@ final class HomeSearchOverlay {
         this.isTamil = isTamil;
         clearBtn.setText(isTamil ? "அழி" : "Clear");
         input.setHint(isTamil ? "செயலிகள் அல்லது அமைப்புகளைத் தேடு..." : "Search apps or settings...");
-        if (root.getVisibility() == View.VISIBLE) {
-            boolean restore = resultsCol.hasFocus();
-            renderResults(input.getText().toString());
-            if (restore) {
-                if (firstResultTile != null) firstResultTile.requestFocus();
-                else input.requestFocus();
-            }
-        }
+        refreshApps();
     }
 
     void refreshApps() {
         if (root.getVisibility() == View.VISIBLE) {
-            boolean restore = resultsCol.hasFocus();
+            View focused = resultsCol.findFocus();
+            Object key = focused != null ? focused.getTag() : null;
             renderResults(input.getText().toString());
-            if (restore) {
-                if (firstResultTile != null) firstResultTile.requestFocus();
-                else input.requestFocus();
+            if (focused != null) {
+                View match = key == null ? null : resultsCol.findViewWithTag(key);
+                if (match == null) match = firstResultTile;
+                (match == null ? input : match).requestFocus();
             }
         }
     }
@@ -287,6 +282,47 @@ final class HomeSearchOverlay {
             if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
         } catch (Exception ignored) {
         }
+    }
+
+    // The floating dock overlaps the untransformed result bounds during expansion.
+    // Resolve neighbours in logical rows, even if a repeated press precedes the next frame.
+    boolean moveResult(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN
+                && code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+        View current = resultsCol.findFocus();
+        if (current == null || !(current.getParent() instanceof LinearLayout)) return false;
+        LinearLayout row = (LinearLayout) current.getParent();
+        int rowIndex = resultsCol.indexOfChild(row);
+        if (rowIndex < 0) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN || scroll.throttle(event)) return true;
+        int column = row.indexOfChild(current);
+        View next = null;
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            next = row.getChildAt(column + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
+        } else {
+            int step = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
+            for (int i = rowIndex + step; i >= 0 && i < resultsCol.getChildCount(); i += step) {
+                View candidate = resultsCol.getChildAt(i);
+                if (!(candidate instanceof LinearLayout)) continue;
+                LinearLayout destination = (LinearLayout) candidate;
+                for (int c = Math.min(column, destination.getChildCount() - 1); c >= 0; c--) {
+                    if (destination.getChildAt(c).isFocusable()) {
+                        next = destination.getChildAt(c);
+                        break;
+                    }
+                }
+                if (next != null) break;
+            }
+            if (next == null && step < 0) next = input;
+        }
+        if (next != null && next.isFocusable() && next.requestFocus()) {
+            int dir = code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
+                    : code == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN
+                    : code == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT;
+            root.playSoundEffect(android.view.SoundEffectConstants.getContantForFocusDirection(dir));
+        }
+        return true;
     }
 
     private static String searchable(String text) {
@@ -371,6 +407,7 @@ final class HomeSearchOverlay {
             cell.setLongClickable(false);
             cell.setId(View.generateViewId());
             cell.setContentDescription(adapter.labelAt(appIndex));
+            cell.setTag(adapter.packageAt(appIndex));
             if (idx < cols) cell.setNextFocusUpId(input.getId());
             if (firstResultTile == null) firstResultTile = cell;
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(tileW, tileH);
@@ -412,6 +449,7 @@ final class HomeSearchOverlay {
                             shortcut.action.run();
                         }, callbacks::onItemFocused);
                 item.setId(View.generateViewId());
+                item.setTag(shortcut);
                 if (startsWith.isEmpty() && matchedShortcuts.indexOf(shortcut) < cols) item.setNextFocusUpId(input.getId());
                 if (firstResultTile == null) firstResultTile = item;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, theme.dp(HomeTheme.SETTINGS_CARD_H_DP));

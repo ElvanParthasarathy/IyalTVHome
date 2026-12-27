@@ -23,6 +23,8 @@ final class HomePaneScroll extends ScrollView implements HomeScrollEngine.Sink {
     @Override public void setOffset(int offset) { scrollTo(0, offset); }
     @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect) { return 0; }
 
+    boolean throttle(KeyEvent event) { return motion.shouldConsumeKey(event); }
+
     void resetScroll() { motion.snapTo(0); }
 
     @Override public void requestChildFocus(View child, View focused) {

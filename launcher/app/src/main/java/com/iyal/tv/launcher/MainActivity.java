@@ -3485,6 +3485,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * own language, which does not touch the TV's.
      */
     private void showSettingsPanel(int focusRow) {
+        if (homeShell != null) {
+            homeShell.focusSettings();
+            return;
+        }
         showSettingsPanel(focusRow, false);
     }
 
@@ -3535,7 +3539,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             case HomeShell.SUB_UPDATE:   title = getString(R.string.about_update_title); break;
             case HomeShell.SUB_ABOUT:    title = getString(R.string.about_title); break;
             default:
-                showSettingsPanel(0, false, false);
+                showSettingsPanel(0);
                 return;
         }
         View panel = new LauncherSettingsPanel(this, title, animations && !reducedMotion);

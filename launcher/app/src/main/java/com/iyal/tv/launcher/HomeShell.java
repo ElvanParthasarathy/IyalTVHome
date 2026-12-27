@@ -413,6 +413,13 @@ final class HomeShell {
 
     void clearCache() {}
 
+    void focusSettings() {
+        navBar.settingsBtn().requestFocus();
+        setMode(Mode.SETTINGS, true);
+        View tile = settingsPane.firstTile();
+        if (tile != null) tile.requestFocus();
+    }
+
     void focusDefault() {
         setMode(Mode.HOME, false);
         navBar.homeBtn().requestFocus();
@@ -422,6 +429,8 @@ final class HomeShell {
         int code = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
+
+        if (mode == Mode.SEARCH && !optionsDrawer.isOpen() && searchOverlay.moveResult(event)) return true;
 
         if (code == KeyEvent.KEYCODE_MENU) {
             if (up && !optionsDrawer.isOpen() && !movingMode
@@ -694,7 +703,6 @@ final class HomeShell {
         appsOverlay.saveScroll();
         appsOverlay.rebuild(adapter);
         appsDirty = false;
-        searchOverlay.refreshApps();
         optionsDrawer.syncLocale(isTamil);
         searchOverlay.syncLocale(isTamil);
         notifOverlay.syncLocale(isTamil);
@@ -717,6 +725,12 @@ final class HomeShell {
             } else if (mode == Mode.PROFILE) {
                 title = isTamil ? "சுயவிவரங்கள்" : "Profiles";
                 color = 0xFF47335C;
+            } else if (mode == Mode.SEARCH) {
+                title = isTamil ? "தேடல்" : "Search";
+                color = 0xFF343B47;
+            } else if (mode == Mode.NOTIFICATIONS) {
+                title = isTamil ? "அறிவிப்புகள்" : "Notifications";
+                color = 0xFF343B47;
             } else if (navBar.moreAppsBtn().hasFocus()) {
                 title = isTamil ? "மேலும் செயலிகள்" : "More Apps";
                 color = 0xFF363D4A;
@@ -755,15 +769,18 @@ final class HomeShell {
         appsOverlay.rebuild(adapter);
         appsDirty = false;
         searchOverlay.refreshApps();
-        hero.rebuildDots(navBar.dotCount(),
+        boolean preserveSection = hero.hasSection() && restorePinnedIdx < 0;
+        hero.rebuildDots(navBar.dotCount(), preserveSection ? hero.lastDotIndex() :
                 navBar.leftCount() + Math.min(focusedAppIndex, Math.max(0, Math.min(HomeTheme.DOCK_PINNED_COUNT, adapter.appCount()) - 1)));
         navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                 inputsPane.firstTile(), appsOverlay.firstStripTile());
 
-        if (adapter.appCount() > 0) {
-            showHeroApp(Math.min(Math.max(0, focusedAppIndex), adapter.appCount() - 1), false);
-        } else {
-            hero.setFallbackTitle(R.string.app_name);
+        if (!preserveSection) {
+            if (adapter.appCount() > 0) {
+                showHeroApp(Math.min(Math.max(0, focusedAppIndex), adapter.appCount() - 1), false);
+            } else {
+                hero.setFallbackTitle(R.string.app_name);
+            }
         }
 
         if (restorePinnedIdx >= 0) {
