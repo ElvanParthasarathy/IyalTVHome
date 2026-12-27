@@ -272,10 +272,7 @@ final class ProfilePicker extends FrameLayout {
         finish(p, tile instanceof ViewGroup ? ((ViewGroup) tile).getChildAt(0) : null);
     }
 
-    /**
-     * The welcome, as part of choosing: the rest of the screen fades away while the chosen picture glides to the middle
-     * and grows, and "வணக்கம், name" rises in under it. Then the launcher is told, and the screen leaves.
-     */
+    /** Leave the selected page with the same short easing used by the launcher panes. */
     void finish(Profiles.Profile p, View face) {
         if (busy) return;
         busy = true;

@@ -4009,10 +4009,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showProfilePicker(boolean editor, Profiles.Profile target, boolean atLaunch) {
+        showProfilePicker(editor, target, atLaunch, editor);
+    }
+
+    private void showProfilePicker(boolean editor, Profiles.Profile target, boolean atLaunch, boolean returnToSettings) {
         if (profilePicker != null) return;
+        final View profileOpener = getCurrentFocus();
         closePopup(openPopup);
         // The editor opened from Settings gives Settings back, on the Manage profiles page, when it is left.
-        final boolean fromSettings = editor;
+        final boolean fromSettings = returnToSettings;
         ViewGroup parent = (root.getParent() instanceof ViewGroup) ? (ViewGroup) root.getParent() : (ViewGroup) findViewById(android.R.id.content);
         final ViewGroup host = parent != null ? parent : root;
         final int focusability = root.getDescendantFocusability();
@@ -4040,7 +4045,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     return;
                 }
                 root.post(() -> {
-                    if (homeShell != null) homeShell.focusDefault();
+                    if (editor && !switched && profileOpener != null && profileOpener.isAttachedToWindow()) {
+                        profileOpener.requestFocus();
+                    } else if (homeShell != null) homeShell.focusDefault();
                     else focusTile(Math.min(Math.max(0, lastFocused), Math.max(0, adapter.appCount() - 1)));
                 });
             }).start();
@@ -4117,12 +4124,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 setRowStatus(row, email);
             }
         }
-        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> openAddLocalProfile());
+        View add = addMenuRow(rows, popup, R.drawable.ic_menu_add, getString(R.string.profile_add), () -> showProfilePicker(true, null));
         add.getLayoutParams().height = h;
     }
 
     private void openAddLocalProfile() {
-        showProfilePicker(true, null);
+        showProfilePicker(true, null, false, false);
     }
 
     private static final int REQ_WIFI_NAME = 9102;
