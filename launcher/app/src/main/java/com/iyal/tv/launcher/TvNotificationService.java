@@ -60,6 +60,17 @@ public final class TvNotificationService extends NotificationListenerService {
     private static final List<Item> ITEMS = new ArrayList<>();
     private static volatile WeakReference<TvNotificationService> instanceRef = new WeakReference<>(null);
     private static volatile Listener activeListener;
+    private static volatile boolean localCards;
+
+    static void useLocalCards(boolean enabled) {
+        localCards = enabled;
+        if (!enabled) {
+            synchronized (ITEMS) { ITEMS.clear(); }
+        } else {
+            TvNotificationService service = instanceRef.get();
+            if (service != null) service.rebuildFromActive();
+        }
+    }
 
     static void setListener(Listener listener) {
         activeListener = listener;
@@ -182,6 +193,7 @@ public final class TvNotificationService extends NotificationListenerService {
     }
 
     private void rebuildFromActive() {
+        if (!localCards) return;
         StatusBarNotification[] active;
         try {
             active = getActiveNotifications();

@@ -151,6 +151,7 @@ final class HomeShell {
         // 4. Settings 5x2 grid pane
         settingsPane = new HomeSettingsPane(activity, theme, new HomeSettingsPane.Callbacks() {
             @Override public void onNotifications() {
+                if (notifOverlay.openNative()) return;
                 setMode(Mode.NOTIFICATIONS, true);
                 navBar.fadeSpotlightOut();
                 notifOverlay.firstFocusable().requestFocus();
@@ -196,6 +197,7 @@ final class HomeShell {
                 searchReturnIndex = Math.max(0, focusedAppIndex);
                 setMode(Mode.SEARCH, true);
                 appsOverlay.closeFullGridHidden();
+                appsOverlay.releaseHiddenGrid();
                 navBar.view().setVisibility(View.GONE);
                 spring.snapTo(1f);
                 searchOverlay.focusInput(false);
@@ -456,7 +458,7 @@ final class HomeShell {
         spring.snapTo(1f);
     }
 
-    void clearCache() {}
+    void clearCache() { appsOverlay.releaseHiddenGrid(); }
 
     void focusSettings() {
         navBar.settingsBtn().requestFocus();
@@ -468,6 +470,8 @@ final class HomeShell {
     void focusDefault() {
         setMode(Mode.HOME, false);
         navBar.homeBtn().requestFocus();
+        lastDockFocus = navBar.homeBtn();
+        queueShelf();
     }
 
     boolean handleKey(KeyEvent event) {
@@ -475,6 +479,7 @@ final class HomeShell {
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
 
+        if (mode == Mode.NOTIFICATIONS && notifOverlay.move(event)) return true;
         if (mode == Mode.SEARCH && !optionsDrawer.isOpen() && searchOverlay.moveResult(event)) return true;
         if (mode == Mode.HOME && contextRow.hasFocus() && !movingMode && !optionsDrawer.isOpen()) {
             if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_MENU) return true;
@@ -902,6 +907,7 @@ final class HomeShell {
         this.mode = next;
         ui.removeCallbacks(updateShelf);
         if (next != Mode.HOME) contextRow.hide();
+        if (next != Mode.APPS) appsOverlay.releaseHiddenGrid();
 
         // Always cancel any in-flight fade-out animators so they cannot overwrite alpha=1f after mode change!
         profilePane.view().animate().cancel();

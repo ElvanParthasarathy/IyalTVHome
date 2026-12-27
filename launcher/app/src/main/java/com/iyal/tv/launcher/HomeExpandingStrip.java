@@ -252,8 +252,10 @@ final class HomeExpandingStrip {
             float bevelAlpha = it.targetP > 0.5f
                     ? HomeTheme.clamp01(p * 2.4f)
                     : HomeTheme.clamp01((p - 0.35f) / 0.65f);
-            it.bevel.setLiveSize(liveW, liveH, bevelAlpha);
-            it.bevelView.setAlpha(bevelAlpha > 0.005f ? 1f : 0f);
+            if (it.bevelView.getVisibility() == View.VISIBLE) {
+                it.bevel.setLiveSize(liveW, liveH, bevelAlpha);
+                it.bevelView.setAlpha(bevelAlpha > 0.005f ? 1f : 0f);
+            }
 
             cumulative += dw;
             prevP = p;

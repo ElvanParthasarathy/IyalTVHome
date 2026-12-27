@@ -159,7 +159,7 @@ final class HomeSettingsPane {
                         Gravity.TOP | Gravity.END);
                 pos.topMargin = pos.rightMargin = theme.dp(10);
                 ((FrameLayout) tile).addView(badge, pos);
-                setCount(TvNotificationService.count());
+                setCount(0);
             }
             if (i == 0) firstTile = tile;
             col = (col + 1) % cols;

@@ -112,6 +112,7 @@ final class HomeAppsOverlay {
     private boolean showingFullGrid = false;
     private boolean isTamil = false;
     private boolean builtOnce = false;
+    private AppAdapter gridAdapter;
     private int lastAppIndex = -1;
     private int lastStripIndex = 0;
     private View firstStripTile;
@@ -767,6 +768,7 @@ final class HomeAppsOverlay {
     }
 
     void openFullGrid(int focusIndex, Runnable onReady) {
+        if (gridAdapter != null && gridTilesByIdx.isEmpty()) buildGrid(gridAdapter);
         stripExpander.stop();
         actionExpander.stop();
         resetActionScroll();
@@ -779,6 +781,7 @@ final class HomeAppsOverlay {
         View target = gridTilesByIdx.get(focusIndex);
         if (target == null) target = firstGridTile;
         if (target != null) target.requestFocus();
+        else searchButton.requestFocus();
         stripPane.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         stripPane.setVisibility(View.GONE);
         fullGridPane.animate().alpha(1f).setDuration(180).setInterpolator(HomeTheme.EASE).start();
@@ -828,6 +831,7 @@ final class HomeAppsOverlay {
     }
 
     void rebuild(AppAdapter adapter) {
+        gridAdapter = adapter;
         stripExpander.clear();
         stripRow.removeAllViews();
         fullGridTrayHost.removeAllViews();
@@ -845,9 +849,9 @@ final class HomeAppsOverlay {
         int tileH = Math.round(tileW * 9f / 16f);
         stripExpander.configure(tileW, tileH, gap);
 
-        // 1. Horizontal scrolling strip ("Your apps & channels" — skip the 6 pinned dock apps)
+        // Skip only apps actually pinned on the dock. The separate full grid has six columns.
         builtOnce = true;
-        int start = total > HomeTheme.PINNED_COUNT ? HomeTheme.PINNED_COUNT : 0;
+        int start = total > HomeTheme.DOCK_PINNED_COUNT ? HomeTheme.DOCK_PINNED_COUNT : 0;
         stripStartIndex = start;
         lastStripIndex = total > 0 ? Math.max(start, Math.min(total - 1, lastStripIndex)) : 0;
         for (int i = start; i < total; i++) {
@@ -880,7 +884,23 @@ final class HomeAppsOverlay {
             getMoreCard.setNextFocusUpId(firstStripTile.getId());
         }
 
-        // 2. Exact Fire TV "Your Apps & Games" tray + 6-col grid (from ftv_apps.xml + ftv_apps.png)
+        // Keep a single copy of the app views on Home. The six-column page is
+        // materialized only when requested, or immediately during a live reorder.
+        if (showingFullGrid) buildGrid(adapter);
+        if (total > 0) updateMiniDetails(adapter, lastStripIndex, false);
+    }
+
+    void releaseHiddenGrid() {
+        if (showingFullGrid || gridTilesByIdx.isEmpty()) return;
+        fullGridScroller.snapTo(0);
+        fullGridTrayHost.removeAllViews();
+        fullGridRows.removeAllViews();
+        gridTilesByIdx.clear();
+        firstGridTile = null;
+    }
+
+    private void buildGrid(AppAdapter adapter) {
+        int total = adapter.appCount();
         int yagCols = HomeTheme.PINNED_COUNT;
         int trayMargin = Math.round(49.5f * theme.d);
         int trayW = activity.getResources().getDisplayMetrics().widthPixels - trayMargin * 2;
@@ -991,9 +1011,6 @@ final class HomeAppsOverlay {
             if (dv != null) v.setNextFocusDownId(dv.getId());
         }
 
-        if (total > 0) {
-            updateMiniDetails(adapter, lastStripIndex, false);
-        }
     }
 
     private View makeExpandingStripCard(AppAdapter adapter, int appIdx, int stripPos) {

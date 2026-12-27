@@ -11,17 +11,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.view.KeyEvent;
 import android.widget.TextView;
 
-import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Inline real Android Notifications pane matching HomeSettingsPane's exact
- * HomeSpring + floating pill motion (topMargin = NAV_PILL_BOTTOM_DP).
- * Displays only genuine Android NotificationListenerService records (no synthetic cards).
- */
+/** Use Fire OS's own notification center. Other TVs get a bounded, local card row. */
 final class HomeNotifOverlay {
     interface Callbacks {
         void onItemFocused();
@@ -32,11 +29,12 @@ final class HomeNotifOverlay {
     private final HomeTheme theme;
     private final Callbacks callbacks;
     private final FrameLayout root;
-    private final HomePaneScroll scroll;
+    private final HorizontalScrollView scroll;
+    private final HomeScrollEngine motion;
+    private boolean nativeCenter;
     private final LinearLayout listCol;
     private final TextView countLabel;
     private final TextView clearBtn;
-    private final List<View> topRowItems = new ArrayList<>();
     private final int restOffset;
 
     private boolean isTamil;
@@ -47,6 +45,8 @@ final class HomeNotifOverlay {
         this.theme = theme;
         this.isTamil = isTamil;
         this.callbacks = callbacks;
+        nativeCenter = nativeIntent().resolveActivity(activity.getPackageManager()) != null;
+        TvNotificationService.useLocalCards(!nativeCenter);
         this.restOffset = theme.dp(HomeTheme.DOCK_REST_Y_DP - HomeTheme.DOCK_FLOAT_Y_DP);
 
         int sidePad = theme.dp(HomeTheme.SIDE_PAD_DP);
@@ -59,11 +59,13 @@ final class HomeNotifOverlay {
 
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setPadding(sidePad, theme.dp(20), sidePad, theme.dp(20));
+        shell.setPadding(0, theme.dp(20), 0, theme.dp(20));
+        shell.setClipChildren(false);
         root.addView(shell, HomeTheme.matchParent());
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setPadding(sidePad, 0, sidePad, 0);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         countLabel = new TextView(activity);
@@ -79,34 +81,76 @@ final class HomeNotifOverlay {
         shell.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        scroll = new HomePaneScroll(activity, theme);
+        scroll = new HorizontalScrollView(activity) {
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
+        };
         scroll.setFocusable(false);
-        scroll.setFocusableInTouchMode(false);
-        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setHorizontalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        motion = new HomeScrollEngine(theme, false, new HomeScrollEngine.Sink() {
+            @Override public int getOffset() { return scroll.getScrollX(); }
+            @Override public void setOffset(int x) { scroll.scrollTo(x, 0); }
+        });
         listCol = new LinearLayout(activity);
-        listCol.setOrientation(LinearLayout.VERTICAL);
-        listCol.setPadding(0, theme.dp(14), 0, theme.dp(16));
-        scroll.addView(listCol, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        listCol.setOrientation(LinearLayout.HORIZONTAL);
+        listCol.setGravity(Gravity.CENTER_VERTICAL);
+        listCol.setClipChildren(false);
+        listCol.setClipToPadding(false);
+        listCol.setPadding(sidePad, 0, sidePad, 0);
+        scroll.addView(listCol, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         shell.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        rebuild();
+    }
+
+    private static Intent nativeIntent() {
+        return new Intent("com.amazon.tv.action.NOTIFICATION_CENTER").setPackage("com.amazon.tv.notificationcenter");
+    }
+
+    boolean openNative() {
+        if (!nativeCenter) return false;
+        try {
+            activity.startActivity(nativeIntent());
+            return true;
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            nativeCenter = false;
+            TvNotificationService.useLocalCards(true);
+            return false;
+        }
+    }
+
+    boolean move(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN || motion.shouldConsumeKey(event)) return true;
+        int index = listCol.indexOfChild(listCol.findFocus());
+        if (index >= 0) {
+            boolean right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
+            View next = listCol.getChildAt(index + (right ? 1 : -1));
+            if (next != null && next.requestFocus()) root.playSoundEffect(right
+                    ? android.view.SoundEffectConstants.NAVIGATION_RIGHT : android.view.SoundEffectConstants.NAVIGATION_LEFT);
+        }
+        return true;
     }
 
     FrameLayout view() { return root; }
-    ScrollView scrollView() { return scroll; }
+    HorizontalScrollView scrollView() { return scroll; }
     View firstFocusable() { return firstFocusable != null ? firstFocusable : clearBtn; }
 
     int realCount() {
-        return TvNotificationService.count();
+        return nativeCenter ? 0 : TvNotificationService.count();
     }
 
     boolean isTopItem(View v) {
-        return v == clearBtn || (clearBtn.getVisibility() != View.VISIBLE && topRowItems.contains(v));
+        return v == clearBtn || clearBtn.getVisibility() != View.VISIBLE;
     }
 
     void setActive(boolean active) {
+        if (!active) {
+            motion.snapTo(0);
+            listCol.removeAllViews();
+            firstFocusable = null;
+        }
         root.setDescendantFocusability(active
                 ? ViewGroup.FOCUS_AFTER_DESCENDANTS
                 : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
@@ -114,13 +158,12 @@ final class HomeNotifOverlay {
 
     void applyFloat(float progress) {
         root.setTranslationY((1f - progress) * restOffset);
-        if (progress < 0.05f && scroll.getScrollY() != 0) scroll.resetScroll();
     }
 
     void syncLocale(boolean isTamil) {
         this.isTamil = isTamil;
         clearBtn.setText(isTamil ? "அனைத்தும் அழி" : "Clear all");
-        rebuild();
+        if (root.isShown()) rebuild();
     }
 
     void rebuild() {
@@ -136,7 +179,6 @@ final class HomeNotifOverlay {
 
     private void populate() {
         listCol.removeAllViews();
-        topRowItems.clear();
         firstFocusable = null;
 
         boolean listenerOn = TvNotificationService.isEnabledInSettings(activity)
@@ -169,7 +211,7 @@ final class HomeNotifOverlay {
                             callbacks.onOpenSystemAction(Settings.ACTION_SETTINGS);
                         }
                     },
-                    true);
+                    "");
             return;
         }
 
@@ -186,13 +228,12 @@ final class HomeNotifOverlay {
                 if (f) callbacks.onItemFocused();
             });
             firstFocusable = empty;
-            topRowItems.add(empty);
             empty.setTextColor(0x99DADADA);
             empty.setTextSize(15f);
             empty.setTypeface(theme.fontRegular);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, theme.dp(42), 0, theme.dp(42));
-            listCol.addView(empty);
+            listCol.addView(empty, activity.getResources().getDisplayMetrics().widthPixels - theme.dp(104), theme.dp(240));
             return;
         }
 
@@ -200,36 +241,53 @@ final class HomeNotifOverlay {
             TvNotificationService.Item item = items.get(i);
             CharSequence ago = DateUtils.getRelativeTimeSpanString(
                     item.whenMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
-            String meta = item.appName + " · " + ago + (item.clearable ? "" : " · System");
+            String meta = item.appName;
             addCard(item.title, item.body, meta, item.isErrorOrAlert,
-                    () -> TvNotificationService.openItem(activity, item), i == 0);
+                    () -> TvNotificationService.openItem(activity, item), ago);
             View card = listCol.getChildAt(i);
             card.setTag(item.key);
-            if (i == 0 && hasClearable) {
-                clearBtn.setId(View.generateViewId());
+            if (hasClearable) {
+                if (i == 0) clearBtn.setId(View.generateViewId());
                 card.setId(View.generateViewId());
                 card.setNextFocusUpId(clearBtn.getId());
-                clearBtn.setNextFocusDownId(card.getId());
+                if (i == 0) clearBtn.setNextFocusDownId(card.getId());
             }
         }
     }
 
     private void addCard(String title, String body, String meta, boolean alert,
-                         Runnable onClick, boolean isFirst) {
+                         Runnable onClick, CharSequence time) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setFocusable(true);
         card.setClickable(true);
-        card.setPadding(theme.dp(18), theme.dp(13), theme.dp(18), theme.dp(13));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(alert ? 0xFF332626 : 0xFF2A2A2A);
-        bg.setCornerRadius(theme.dp(HomeTheme.SETTINGS_CARD_RADIUS_DP));
+        card.setPadding(theme.dp(18), theme.dp(22), theme.dp(18), theme.dp(16));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF444444, 0xFF292929});
+        bg.setCornerRadius(theme.dp(HomeTheme.CARD_RADIUS_DP));
         card.setBackground(bg);
-
         card.setOnFocusChangeListener((v, f) -> {
-            bg.setColor(f ? (alert ? 0xFF423030 : 0xFF525252) : (alert ? 0xFF332626 : 0xFF2A2A2A));
-            if (f) callbacks.onItemFocused();
+            bg.setColors(f ? new int[]{0xFF696969, 0xFF383838} : new int[]{0xFF444444, 0xFF292929});
+            v.animate().scaleX(f ? 1.12f : 1f).scaleY(f ? 1.12f : 1f)
+                    .setDuration(HomeTheme.FOCUS_UP_MS).setInterpolator(HomeTheme.EASE).start();
+            v.setTranslationZ(f ? theme.dp(10) : 0);
+            if (f) {
+                callbacks.onItemFocused();
+                clearBtn.setNextFocusDownId(v.getId());
+                int i = listCol.indexOfChild(v);
+                int target = i * theme.dp(234);
+                int max = listCol.getChildCount() * theme.dp(234) - theme.dp(10)
+                        + theme.dp(104) - activity.getResources().getDisplayMetrics().widthPixels;
+                motion.scrollTo(Math.max(0, Math.min(target, max)), true);
+            }
         });
+        ImageView bell = new ImageView(activity);
+        bell.setImageResource(R.drawable.ic_notif_nav);
+        bell.setColorFilter(alert ? 0xFFFF9A9A : HomeTheme.GRAY_50);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(theme.dp(76), theme.dp(76));
+        iconLp.gravity = Gravity.CENTER_HORIZONTAL;
+        iconLp.bottomMargin = theme.dp(30);
+        card.addView(bell, iconLp);
         card.setOnClickListener(v -> onClick.run());
 
         TextView metaTv = new TextView(activity);
@@ -268,10 +326,15 @@ final class HomeNotifOverlay {
         }
 
         if (firstFocusable == null) firstFocusable = card;
-        if (isFirst) topRowItems.add(card);
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cLp.bottomMargin = theme.dp(10);
+        TextView timestamp = new TextView(activity);
+        timestamp.setText(time);
+        timestamp.setTypeface(theme.fontRegular);
+        timestamp.setTextColor(0xFFDADADA);
+        timestamp.setTextSize(12f);
+        timestamp.setGravity(Gravity.BOTTOM);
+        card.addView(timestamp, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(theme.dp(224), theme.dp(300));
+        if (listCol.getChildCount() > 0) cLp.setMarginStart(theme.dp(10));
         listCol.addView(card, cLp);
     }
 
