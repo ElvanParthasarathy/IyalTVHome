@@ -191,6 +191,7 @@ final class HomeTheme {
         private final Paint paint = new Paint(Paint.DITHER_FLAG);
         private final Paint fadePaint = new Paint(Paint.DITHER_FLAG);
         private final Paint panelPaint = new Paint();
+        private final Paint basePaint = new Paint();
         private final Paint grainPaint = new Paint();
         private Shader radial;
         private Shader bottomFade;
@@ -199,6 +200,7 @@ final class HomeTheme {
             setTintColor(brand);
             this.bg = bg;
             this.fadeEndY = fadeEndY;
+            basePaint.setColor(bg);
             panelPaint.setColor(0xFF1A1B1E);
             grainPaint.setShader(grain);
         }
@@ -233,7 +235,12 @@ final class HomeTheme {
         @Override
         public void draw(Canvas canvas) {
             Rect b = getBounds();
-            canvas.drawColor(bg);
+            // The opaque panel already covers the upper part of the backdrop.
+            // Retain its underlay when the drawable itself is translucent.
+            float baseTop = panelPaint.getAlpha() == 255 ? fadeEndY : b.top;
+            if (baseTop < b.bottom) {
+                canvas.drawRect(b.left, baseTop, b.right, b.bottom, basePaint);
+            }
             canvas.drawRect(b.left, b.top, b.right, fadeEndY, panelPaint);
             if (radial != null) {
                 paint.setShader(radial);
@@ -241,7 +248,8 @@ final class HomeTheme {
             }
             if (bottomFade != null) {
                 fadePaint.setShader(bottomFade);
-                canvas.drawRect(b.left, b.top, b.right, fadeEndY, fadePaint);
+                canvas.drawRect(b.left, Math.max(b.top, (int) (fadeEndY * 0.44f)),
+                        b.right, fadeEndY, fadePaint);
             }
             canvas.drawRect(b.left, b.top, b.right, fadeEndY, grainPaint);
         }
