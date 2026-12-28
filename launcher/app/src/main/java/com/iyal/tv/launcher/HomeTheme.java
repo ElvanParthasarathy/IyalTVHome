@@ -96,6 +96,29 @@ final class HomeTheme {
     static final PathInterpolator EASE_ACCEL_DECEL = new PathInterpolator(0.42f, 0f, 0.06f, 0.99f);
     static final PathInterpolator AUTO_EXPAND_EASE = new PathInterpolator(0.33f, 0f, 0.33f, 1f);
 
+    // Hardware gate: Tata Play Binge+ Broadcom Nexus/V3D has disable_buffer_age=true, so
+    // full-screen multi-pass gradients and long glides stall GPU frames. All other TVs keep defaults.
+    private static Boolean broadcomNexus;
+
+    static boolean isBroadcomNexus() {
+        if (broadcomNexus == null) {
+            boolean nexus = false;
+            try {
+                Class<?> sp = Class.forName("android.os.SystemProperties");
+                Object v = sp.getMethod("get", String.class, String.class)
+                        .invoke(null, "ro.hardware.egl", "");
+                nexus = "nexus".equals(v);
+            } catch (Throwable ignored) {
+            }
+            broadcomNexus = nexus;
+        }
+        return broadcomNexus;
+    }
+
+    static long animMs(long defaultMs, long nexusMs) {
+        return isBroadcomNexus() ? nexusMs : defaultMs;
+    }
+
     final float d;
     final Typeface fontBold;
     final Typeface fontMedium;
@@ -113,7 +136,7 @@ final class HomeTheme {
             bold = Typeface.create(fontMedium, Typeface.BOLD);
         }
         this.fontBold = bold;
-        this.noiseShader = createDitherNoiseShader();
+        this.noiseShader = isBroadcomNexus() ? null : createDitherNoiseShader();
     }
 
     int dp(float value) {
@@ -193,22 +216,66 @@ final class HomeTheme {
         private final Paint panelPaint = new Paint();
         private final Paint basePaint = new Paint();
         private final Paint grainPaint = new Paint();
+        private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        private final boolean bakeToBitmap;
+        private int tintColor;
         private Shader radial;
         private Shader bottomFade;
+        private Bitmap bakedHero;
+        private int bakedW, bakedH;
+        private int bakedTint = -1;
 
         SeamlessHeroDrawable(int brand, int bg, float fadeEndY, BitmapShader grain) {
-            setTintColor(brand);
             this.bg = bg;
             this.fadeEndY = fadeEndY;
+            this.bakeToBitmap = grain == null;
             basePaint.setColor(bg);
             panelPaint.setColor(0xFF1A1B1E);
-            grainPaint.setShader(grain);
+            if (grain != null) grainPaint.setShader(grain);
+            setTintColor(brand);
         }
 
         void setTintColor(int color) {
+            tintColor = color | 0xFF000000;
             paint.setColorFilter(new android.graphics.PorterDuffColorFilter(
-                    color | 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN));
+                    tintColor, android.graphics.PorterDuff.Mode.SRC_IN));
             invalidateSelf();
+        }
+
+        private void ensureBaked(int w, int h) {
+            if (bakedHero != null && !bakedHero.isRecycled()
+                    && bakedW == w && bakedH == h && bakedTint == tintColor) {
+                return;
+            }
+            int bw = 240;
+            int bh = Math.max(1, Math.round(fadeEndY * (bw / (float) w)));
+            if (bakedHero == null || bakedHero.isRecycled() || bakedHero.getWidth() != bw || bakedHero.getHeight() != bh) {
+                if (bakedHero != null && !bakedHero.isRecycled()) bakedHero.recycle();
+                bakedHero = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            }
+            Canvas c = new Canvas(bakedHero);
+            c.drawColor(0xFF1A1B1E);
+            Paint radP = new Paint(Paint.DITHER_FLAG);
+            radP.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    tintColor, android.graphics.PorterDuff.Mode.SRC_IN));
+            radP.setShader(new RadialGradient(
+                    bw * 0.72f, bh * 0.35f, bw * 0.75f,
+                    new int[]{0x94FFFFFF, 0x4DFFFFFF, 0x00FFFFFF},
+                    new float[]{0f, 0.55f, 1f},
+                    Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, bw, bh, radP);
+            Paint fadeP = new Paint(Paint.DITHER_FLAG);
+            fadeP.setShader(new LinearGradient(
+                    0, bh * 0.44f, 0, bh,
+                    new int[]{
+                            bg & 0x00FFFFFF,
+                            (0x74 << 24) | (bg & 0x00FFFFFF), bg},
+                    new float[]{0f, 0.54f, 1f},
+                    Shader.TileMode.CLAMP));
+            c.drawRect(0, bh * 0.44f, bw, bh, fadeP);
+            bakedW = w;
+            bakedH = h;
+            bakedTint = tintColor;
         }
 
         @Override
@@ -216,6 +283,7 @@ final class HomeTheme {
             super.onBoundsChange(b);
             float w = b.width(), h = b.height();
             if (w <= 0 || h <= 0) return;
+            if (bakeToBitmap) return;
             radial = new RadialGradient(
                     w * 0.72f, fadeEndY * 0.35f, w * 0.75f,
                     new int[]{0x94FFFFFF, 0x4DFFFFFF, 0x00FFFFFF},
@@ -241,6 +309,14 @@ final class HomeTheme {
             if (baseTop < b.bottom) {
                 canvas.drawRect(b.left, baseTop, b.right, b.bottom, basePaint);
             }
+            if (bakeToBitmap) {
+                if (b.width() > 0 && b.height() > 0) {
+                    ensureBaked(b.width(), b.height());
+                    Rect dst = new Rect(b.left, b.top, b.right, Math.round(fadeEndY));
+                    canvas.drawBitmap(bakedHero, null, dst, bmpPaint);
+                }
+                return;
+            }
             canvas.drawRect(b.left, b.top, b.right, fadeEndY, panelPaint);
             if (radial != null) {
                 paint.setShader(radial);
@@ -259,6 +335,7 @@ final class HomeTheme {
             paint.setAlpha(alpha);
             fadePaint.setAlpha(alpha);
             grainPaint.setAlpha(alpha);
+            bmpPaint.setAlpha(alpha);
         }
         @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }

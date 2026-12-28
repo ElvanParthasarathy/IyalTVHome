@@ -401,11 +401,30 @@ public class MainActivity extends Activity {
         if (openPopup instanceof SidePopup) ((SidePopup) openPopup).keepWhenLeaving = false;
         closePopup(openPopup);
         if (profilePicker != null && Profiles.hasProfiles(this) && !Profiles.needsNameSetup(this)) {
+            profilePicker.animate().cancel();
             ViewGroup parent = (ViewGroup) profilePicker.getParent();
             if (parent != null) parent.removeView(profilePicker);
             profilePicker = null;
+            profileChosen = true;
+            Profiles.markChosen(this);
             root.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-            if (homeShell != null) homeShell.view().setVisibility(View.VISIBLE);
+        }
+        if (!overlayMode() && homeShell != null && Profiles.hasProfiles(this) && !Profiles.needsNameSetup(this)) {
+            boolean wasHidden = homeShell.view().getVisibility() != View.VISIBLE || homeShell.view().getAlpha() < 0.99f;
+            homeShell.view().setVisibility(View.VISIBLE);
+            homeShell.view().setAlpha(1f);
+            if (loadedProfileId == null) {
+                Profiles.Profile active = Profiles.active(this);
+                if (active != null) {
+                    rebuildForProfile(active);
+                } else {
+                    homeShell.refreshApps();
+                }
+            } else if (wasHidden) {
+                homeShell.refreshApps();
+            }
+            homeShell.focusDefault();
+            return;
         }
         if (homeShell != null) {
             homeShell.focusDefault();
@@ -427,7 +446,22 @@ public class MainActivity extends Activity {
         if (!overlayMode() && appliedLang != null && !appliedLang.equals(LocaleHelper.getLanguage(this))) {
             applyLanguage(LocaleHelper.getLanguage(this));
         }
-        if (homeShell != null) { homeShell.refreshProfile(); homeShell.refreshStatus(); }
+        if (homeShell != null) {
+            if (!overlayMode() && profilePicker == null && homeShell.view().getVisibility() != View.VISIBLE
+                    && Profiles.hasProfiles(this) && !Profiles.needsNameSetup(this)) {
+                homeShell.view().setVisibility(View.VISIBLE);
+                homeShell.view().setAlpha(1f);
+                if (loadedProfileId == null && Profiles.active(this) != null) {
+                    rebuildForProfile(Profiles.active(this));
+                } else {
+                    homeShell.refreshApps();
+                }
+                homeShell.focusDefault();
+            } else {
+                homeShell.refreshProfile();
+                homeShell.refreshStatus();
+            }
+        }
         switch (tileRefresh.onResume(packagesChangedSinceRebuild())) {
             case REBUILD: reloadApps(true); break;
             case REFOCUS: reloadApps(true, false, false); break;
@@ -2196,6 +2230,7 @@ public class MainActivity extends Activity {
             applyProfile();
             if (homeShell != null) {
                 homeShell.view().setVisibility(View.VISIBLE);
+                homeShell.view().setAlpha(1f);
                 if (loadedProfileId == null) {
                     loadedProfileId = chosen.id;
                     rebuildForProfile(chosen);
@@ -2209,6 +2244,7 @@ public class MainActivity extends Activity {
             if (homeShell != null) homeShell.focusDefault();
             long dur = animations && !reducedMotion ? 260L : 0L;
             Runnable done = () -> {
+                picker.animate().cancel();
                 host.removeView(picker);
                 if (profilePicker == picker) profilePicker = null;
                 root.post(() -> {
@@ -2244,7 +2280,10 @@ public class MainActivity extends Activity {
             // away directly onto Home (never flashing the profile pane underneath).
             final boolean wasHidden = homeShell != null && homeShell.view().getVisibility() != View.VISIBLE;
             final boolean switched = loadedProfileId != null && !loadedProfileId.equals(chosen.id);
-            if (homeShell != null) homeShell.view().setVisibility(View.VISIBLE);
+            if (homeShell != null) {
+                homeShell.view().setVisibility(View.VISIBLE);
+                homeShell.view().setAlpha(1f);
+            }
             if (loadedProfileId == null) {
                 loadedProfileId = chosen.id;
                 rebuildForProfile(chosen);
@@ -2260,6 +2299,7 @@ public class MainActivity extends Activity {
             if (!returnToProfilePane && !restoreOpener && homeShell != null) homeShell.focusDefault();
             long dur = animations && !reducedMotion ? (switched ? 260L : 180L) : 0L;
             Runnable done = () -> {
+                picker.animate().cancel();
                 host.removeView(picker);
                 if (profilePicker == picker) profilePicker = null;
                 root.post(() -> {

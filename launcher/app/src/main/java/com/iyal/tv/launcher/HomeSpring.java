@@ -12,8 +12,9 @@ final class HomeSpring {
     }
 
     // Critically damped (~480ms silky Fire TV-style glide, zero bounce, instant reversal).
-    private static final float STIFFNESS = 200f;
-    private static final float DAMPING = 28.3f;
+    // Broadcom Nexus/V3D (disable_buffer_age=true) uses a crisper ~160ms glide to cut full-screen redraws.
+    private static final float STIFFNESS = HomeTheme.isBroadcomNexus() ? 650f : 200f;
+    private static final float DAMPING = HomeTheme.isBroadcomNexus() ? 51f : 28.3f;
 
     private final Listener listener;
     private float value = 0f;

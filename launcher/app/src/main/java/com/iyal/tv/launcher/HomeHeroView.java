@@ -95,7 +95,9 @@ final class HomeHeroView {
         title.setTypeface(theme.fontBold);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setShadowLayer(theme.dp(10), 0, theme.dp(2), 0x55000000);
+        if (!HomeTheme.isBroadcomNexus()) {
+            title.setShadowLayer(theme.dp(10), 0, theme.dp(2), 0x55000000);
+        }
         FrameLayout.LayoutParams htLp = new FrameLayout.LayoutParams(
                 theme.dp(580), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
@@ -188,11 +190,17 @@ final class HomeHeroView {
 
         title.animate().cancel();
         if (animate) {
-            title.animate().alpha(0f).translationX(-dir * theme.dp(titleOutDp)).setDuration(90).withEndAction(() -> {
+            if (HomeTheme.isBroadcomNexus()) {
                 title.setText(text);
-                title.setTranslationX(dir * theme.dp(titleInDp));
-                title.animate().alpha(1f).translationX(0f).setDuration(titleInMs).setInterpolator(HomeTheme.EASE).start();
-            }).start();
+                title.setAlpha(1f);
+                title.setTranslationX(0f);
+            } else {
+                title.animate().alpha(0f).translationX(-dir * theme.dp(titleOutDp)).setDuration(90).withEndAction(() -> {
+                    title.setText(text);
+                    title.setTranslationX(dir * theme.dp(titleInDp));
+                    title.animate().alpha(1f).translationX(0f).setDuration(titleInMs).setInterpolator(HomeTheme.EASE).start();
+                }).start();
+            }
         } else {
             title.setText(text);
             title.setAlpha(1f);
@@ -213,6 +221,10 @@ final class HomeHeroView {
     }
 
     private void animateTint() {
+        if (HomeTheme.isBroadcomNexus()) {
+            backdrop.setTintColor(currentColor = pendingColor);
+            return;
+        }
         tint = ValueAnimator.ofArgb(currentColor, pendingColor);
         tint.setDuration(400);
         tint.setInterpolator(HomeTheme.EASE);
@@ -266,7 +278,7 @@ final class HomeHeroView {
             }
             int clamped = Math.max(0, Math.min(count - 1, index));
             if (anim != null) anim.cancel();
-            if (!animate || Math.abs(currentPos - clamped) < 0.001f) {
+            if (!animate || HomeTheme.isBroadcomNexus() || Math.abs(currentPos - clamped) < 0.001f) {
                 targetIndex = clamped;
                 currentPos = clamped;
                 invalidate();

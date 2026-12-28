@@ -166,11 +166,15 @@ final class HomeExpandingStrip {
         int clamped = (index >= 0 && index < items.size()) ? index : -1;
         activeIndex = clamped;
         long now = SystemClock.uptimeMillis();
+        // On Broadcom Nexus/V3D (disable_buffer_age=true), snap layout geometry in 1 frame
+        // and fade only the bevel layer briefly to eliminate 8-slice full-screen redraw storms.
+        boolean nexus = HomeTheme.isBroadcomNexus();
+        boolean stepAnimate = animate && !nexus;
 
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
             float next = (i == clamped) ? 1f : 0f;
-            if (!animate) {
+            if (!stepAnimate) {
                 it.startP = next;
                 it.currentP = next;
                 it.targetP = next;
@@ -183,7 +187,20 @@ final class HomeExpandingStrip {
         }
 
         applyGeometry();
-        if (animate) {
+        if (nexus && animate) {
+            for (int i = 0; i < items.size(); i++) {
+                Item it = items.get(i);
+                if (i == clamped && it.bevelView.getVisibility() == View.VISIBLE) {
+                    it.bevelView.animate().cancel();
+                    it.bevelView.setAlpha(0f);
+                    it.bevelView.animate().alpha(1f).setDuration(80L)
+                            .setInterpolator(HomeTheme.ANDROID_DECELERATE).start();
+                } else {
+                    it.bevelView.animate().cancel();
+                }
+            }
+        }
+        if (stepAnimate) {
             ensureRunning();
         } else {
             stop();

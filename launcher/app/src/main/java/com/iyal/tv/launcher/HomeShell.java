@@ -402,14 +402,20 @@ final class HomeShell {
         if (changingTab && !shelfTransitionPending) {
             appsOverlay.fadeSpotlightOut();
             appsOverlay.view().animate().cancel();
-            appsOverlay.view().animate().alpha(0f).setDuration(90).start();
             contextPane.view().animate().cancel();
-            contextPane.view().animate().alpha(0f).setDuration(90).start();
+            long outMs = HomeTheme.animMs(90L, 0L);
+            if (outMs == 0L) {
+                appsOverlay.view().setAlpha(0f);
+                contextPane.view().setAlpha(0f);
+            } else {
+                appsOverlay.view().animate().alpha(0f).setDuration(outMs).start();
+                contextPane.view().animate().alpha(0f).setDuration(outMs).start();
+            }
             shelfTransitionPending = true;
         }
         // Keep the lower area clear until dock focus settles, including reversals
         // back to the previous tab and adapter refreshes during a held arrow.
-        ui.postDelayed(updateShelf, shelfTransitionPending ? 300 : 60);
+        ui.postDelayed(updateShelf, shelfTransitionPending ? HomeTheme.animMs(300L, 160L) : 60);
     }
 
     private View currentShelfTab() {
@@ -476,9 +482,14 @@ final class HomeShell {
         active.animate().cancel();
         active.setVisibility(View.VISIBLE);
         if (reveal) {
-            active.setAlpha(0f);
-            active.animate().alpha(1f).setDuration(90)
-                    .setInterpolator(HomeTheme.EASE).start();
+            long inMs = HomeTheme.animMs(90L, 0L);
+            if (inMs == 0L) {
+                active.setAlpha(1f);
+            } else {
+                active.setAlpha(0f);
+                active.animate().alpha(1f).setDuration(inMs)
+                        .setInterpolator(HomeTheme.EASE).start();
+            }
         } else {
             active.setAlpha(1f);
         }
@@ -1050,13 +1061,22 @@ final class HomeShell {
         }
         appsOverlay.fadeSpotlightOut();
         inputsPane.clearSpotlight();
-        if (mode == Mode.HOME || mode == Mode.APPS) appsOverlay.view().animate().alpha(0f).setDuration(90).start();
-        if (mode == Mode.HOME || mode == Mode.CONTEXT) contextPane.view().animate().alpha(0f).setDuration(90).start();
-        if (mode == Mode.PROFILE) profilePane.view().animate().alpha(0f).setDuration(90).start();
-        if (mode == Mode.SETTINGS) settingsPane.view().animate().alpha(0f).setDuration(90).start();
-        if (mode == Mode.INPUTS) inputsPane.view().animate().alpha(0f).setDuration(90).start();
+        long outMs = HomeTheme.animMs(90L, 0L);
+        if (outMs == 0L) {
+            if (mode == Mode.HOME || mode == Mode.APPS) appsOverlay.view().setAlpha(0f);
+            if (mode == Mode.HOME || mode == Mode.CONTEXT) contextPane.view().setAlpha(0f);
+            if (mode == Mode.PROFILE) profilePane.view().setAlpha(0f);
+            if (mode == Mode.SETTINGS) settingsPane.view().setAlpha(0f);
+            if (mode == Mode.INPUTS) inputsPane.view().setAlpha(0f);
+        } else {
+            if (mode == Mode.HOME || mode == Mode.APPS) appsOverlay.view().animate().alpha(0f).setDuration(outMs).start();
+            if (mode == Mode.HOME || mode == Mode.CONTEXT) contextPane.view().animate().alpha(0f).setDuration(outMs).start();
+            if (mode == Mode.PROFILE) profilePane.view().animate().alpha(0f).setDuration(outMs).start();
+            if (mode == Mode.SETTINGS) settingsPane.view().animate().alpha(0f).setDuration(outMs).start();
+            if (mode == Mode.INPUTS) inputsPane.view().animate().alpha(0f).setDuration(outMs).start();
+        }
         pendingMode = next;
-        ui.postDelayed(pendingTabSwap, 180);
+        ui.postDelayed(pendingTabSwap, HomeTheme.animMs(180L, 120L));
     }
 
     private void setMode(Mode next, boolean animate) {
@@ -1140,8 +1160,9 @@ final class HomeShell {
                     spring.snapTo(0f);
                     if (ctx) contextPane.applyFloat(0f);
                     else appsOverlay.applyFloat(0f);
+                    long fadeMs = HomeTheme.animMs(220L, 80L);
                     active.setAlpha(0f);
-                    active.animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+                    active.animate().alpha(1f).setDuration(fadeMs).setInterpolator(HomeTheme.EASE).start();
                 }
             } else {
                 spring.snapTo(0f);
@@ -1189,7 +1210,7 @@ final class HomeShell {
             spring.snapTo(0f);
             profilePane.applyFloat(0f);
             profilePane.view().setAlpha(0f);
-            profilePane.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            profilePane.view().animate().alpha(1f).setDuration(HomeTheme.animMs(220L, 80L)).setInterpolator(HomeTheme.EASE).start();
             navBar.updateHomeVisual(false, spring.target());
             navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                     inputsPane.firstTile(), appsOverlay.firstStripTile());
@@ -1220,7 +1241,7 @@ final class HomeShell {
             settingsPane.view().scrollTo(0, 0);
             spring.snapTo(0f);
             settingsPane.view().setAlpha(0f);
-            settingsPane.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            settingsPane.view().animate().alpha(1f).setDuration(HomeTheme.animMs(220L, 80L)).setInterpolator(HomeTheme.EASE).start();
             navBar.updateHomeVisual(false, spring.target());
             navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                     inputsPane.firstTile(), appsOverlay.firstStripTile());
@@ -1252,7 +1273,7 @@ final class HomeShell {
             spring.snapTo(0f);
             inputsPane.applyFloat(0f);
             inputsPane.view().setAlpha(0f);
-            inputsPane.view().animate().alpha(1f).setDuration(220).setInterpolator(HomeTheme.EASE).start();
+            inputsPane.view().animate().alpha(1f).setDuration(HomeTheme.animMs(220L, 80L)).setInterpolator(HomeTheme.EASE).start();
             navBar.updateHomeVisual(false, spring.target());
             navBar.wireFocusGraph(profilePane.firstAvatar(), settingsPane.firstTile(),
                     inputsPane.firstTile(), appsOverlay.firstStripTile());
