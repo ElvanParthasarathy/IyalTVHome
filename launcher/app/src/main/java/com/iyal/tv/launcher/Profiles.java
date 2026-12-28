@@ -39,12 +39,12 @@ final class Profiles {
     private Profiles() {
     }
 
+    static boolean hasProfiles(Context ctx) {
+        return !rawList(ctx).isEmpty();
+    }
+
     static List<Profile> list(Context ctx) {
-        List<Profile> out = rawList(ctx);
-        if (out.isEmpty()) {
-            out.add(createAndSaveDefault(ctx));
-        }
-        return out;
+        return rawList(ctx);
     }
 
     private static List<Profile> rawList(Context ctx) {
@@ -76,11 +76,9 @@ final class Profiles {
         return prefs(ctx).getBoolean("needs_name_setup", false);
     }
 
-    /** Seeds a local profile only when no saved profile exists. */
+    /** No-op: new installs must create a real profile instead of auto-seeding a default one. */
     static void ensureFallbackIfEmpty(Context ctx) {
-        if (rawList(ctx).isEmpty()) {
-            createAndSaveDefault(ctx);
-        }
+        // Intentionally empty.
     }
 
     private static void save(Context ctx, List<Profile> all) {

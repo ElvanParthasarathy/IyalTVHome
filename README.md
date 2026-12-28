@@ -11,6 +11,12 @@ Official product page: [Iyal TV Home](https://elvanparthasarathy.vercel.app/prod
 
 ---
 
+## Profiles and navigation on Tata Play Binge+
+
+The launcher opens the profile flow before showing Home. With no saved profiles, create the first local profile to continue. Updating an existing installation preserves its profiles.
+
+On Android 11 we tested the release build with `-PgoogleAccountsEnabled=false` at 1080p and 0.5× animation scales. The focused tile moves immediately. The background tint waits 135 ms for focus to settle. Rapid navigation improved across six runs per build, while isolated presses showed more jank. See the [Tata Play performance report](https://github.com/ElvanParthasarathy/tataplay-bingeplus-androidtv/blob/main/RAM-REPORT.md#navigation-tests-on-android-11) for measurements and limitations.
+
 ## Highlights
 
 * **Authentic Google TV Experience:**

@@ -27,6 +27,8 @@ final class HomeHeroView {
     private final TextClock date;
     private final HomeTheme.SeamlessHeroDrawable backdrop;
     private ValueAnimator tint;
+    private int pendingColor;
+    private final Runnable startTint = this::animateTint;
     private int currentColor = 0xFF343B47;
     private final TextView title;
     private final CarouselIndicatorView indicator;
@@ -133,10 +135,9 @@ final class HomeHeroView {
 
     void showApp(AppAdapter adapter, int index, int dotCount, int activeDot, boolean animate) {
         if (index < 0 || index >= adapter.appCount()) return;
+        if (index == lastAppIndex && lastSection == null && animate) return;
         String label = adapter.labelAt(index);
         int color = HomeTheme.brandColor(adapter.packageAt(index), adapter.ambientColorAt(index));
-
-        if (index == lastAppIndex && lastSection == null && animate) return;
         float dir = (lastAppIndex < 0 || index >= lastAppIndex) ? 1f : -1f;
         lastAppIndex = index;
         lastSection = null;
@@ -198,20 +199,27 @@ final class HomeHeroView {
             title.setTranslationX(0f);
         }
 
-        // Interpolate the existing tint in place. Interruptions start at the displayed color.
+        // Use real time for focus settling. Animator start delays shrink at 0.5x
+        // and can start repainting the backdrop while the user is still scrolling.
+        root.removeCallbacks(startTint);
         if (tint != null) tint.cancel();
-        int target = color | 0xFF000000;
-        if (!animate || currentColor == target) {
-            backdrop.setTintColor(currentColor = target);
-            return;
+        pendingColor = color | 0xFF000000;
+        if (currentColor == pendingColor) return;
+        if (animate && root.isAttachedToWindow()) {
+            root.postDelayed(startTint, 135L);
+        } else {
+            backdrop.setTintColor(currentColor = pendingColor);
         }
-        tint = ValueAnimator.ofArgb(currentColor, target);
-        // Match the shelf dwell so a held D-pad skips full-size gradient redraws
-        // for tabs crossed in transit. A new focus cancels this pending animator.
-        tint.setStartDelay(135L);
+    }
+
+    private void animateTint() {
+        tint = ValueAnimator.ofArgb(currentColor, pendingColor);
         tint.setDuration(400);
         tint.setInterpolator(HomeTheme.EASE);
-        tint.addUpdateListener(a -> backdrop.setTintColor(currentColor = (int) a.getAnimatedValue()));
+        tint.addUpdateListener(a -> {
+            int next = (int) a.getAnimatedValue();
+            if (next != currentColor) backdrop.setTintColor(currentColor = next);
+        });
         tint.start();
     }
 

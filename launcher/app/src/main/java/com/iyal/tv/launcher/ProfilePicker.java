@@ -152,7 +152,9 @@ final class ProfilePicker extends FrameLayout {
         directEdit = false;
         returnFocusToAdd = false;
         setAlpha(1f);
-        if (Profiles.needsNameSetup(getContext())) {
+        if (!Profiles.hasProfiles(getContext())) {
+            showEditor(null, true, 0);
+        } else if (Profiles.needsNameSetup(getContext())) {
             showEditor(Profiles.active(getContext()), true, 0);
         } else {
             showChooser(0);
@@ -253,6 +255,11 @@ final class ProfilePicker extends FrameLayout {
     // ---- the list of people --------------------------------------------------------------------------------------------
 
     private void showChooser(int direction) {
+        List<Profiles.Profile> profiles = Profiles.list(getContext());
+        if (profiles.isEmpty()) {
+            showEditor(null, true, direction);
+            return;
+        }
         useChooserBackdrop();
         removeAllViews();
         avatarFaces.clear();
@@ -276,7 +283,6 @@ final class ProfilePicker extends FrameLayout {
         row.setClipToPadding(false);
         View focusTarget = null;
         Profiles.Profile active = Profiles.active(getContext());
-        List<Profiles.Profile> profiles = Profiles.list(getContext());
         List<View> rowViews = new ArrayList<>();
         for (int i = 0; i < profiles.size(); i++) {
             Profiles.Profile p = profiles.get(i);

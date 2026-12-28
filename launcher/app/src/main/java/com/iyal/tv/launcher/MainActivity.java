@@ -326,15 +326,22 @@ public class MainActivity extends Activity {
             root.addView(homeShell.view(), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             homeShell.setMotionEnabled(animations && !reducedMotion);
-            homeShell.refreshApps();
-            root.post(() -> {
-                if (homeShell != null) homeShell.focusDefault();
-            });
+            if (shouldShowProfileGateAtLaunch()) {
+                // Hide Home completely until a profile is chosen/created so Home never flashes at boot.
+                homeShell.view().setVisibility(View.INVISIBLE);
+            } else {
+                homeShell.refreshApps();
+                root.post(() -> {
+                    if (homeShell != null) homeShell.focusDefault();
+                });
+            }
         }
         // Not after recreate(): the launch intent survives it and would open the settings again.
         if (!settingsHostMode() && savedInstanceState == null && !openInputsIfAsked(getIntent())) openSettingsIfAsked(getIntent());
-        if (!overlayMode()) root.post(this::startProfileFlow);
-        else if (!settingsHostMode()) hideHomeForOverlay();   // nothing of Home is shown, only the panel
+        if (!overlayMode()) {
+            // Run synchronously in onCreate so the very first frame lands directly on ProfilePicker.
+            startProfileFlow();
+        } else if (!settingsHostMode()) hideHomeForOverlay();   // nothing of Home is shown, only the panel
     }
 
     /**
@@ -393,11 +400,12 @@ public class MainActivity extends Activity {
         clearPendingPickerCleanup();
         if (openPopup instanceof SidePopup) ((SidePopup) openPopup).keepWhenLeaving = false;
         closePopup(openPopup);
-        if (profilePicker != null) {
+        if (profilePicker != null && Profiles.hasProfiles(this) && !Profiles.needsNameSetup(this)) {
             ViewGroup parent = (ViewGroup) profilePicker.getParent();
             if (parent != null) parent.removeView(profilePicker);
             profilePicker = null;
             root.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            if (homeShell != null) homeShell.view().setVisibility(View.VISIBLE);
         }
         if (homeShell != null) {
             homeShell.focusDefault();
@@ -416,7 +424,6 @@ public class MainActivity extends Activity {
         if (Config.settingsChanged(settingsRevision, settingsRevision())) { recreate(); return; }
         restartIdleClock();
         promptsPaused = false;
-        Profiles.ensureFallbackIfEmpty(this);
         if (!overlayMode() && appliedLang != null && !appliedLang.equals(LocaleHelper.getLanguage(this))) {
             applyLanguage(LocaleHelper.getLanguage(this));
         }
@@ -2118,18 +2125,26 @@ public class MainActivity extends Activity {
     private ProfilePicker profilePicker;
     private HomeShell homeShell;
 
+    private boolean shouldShowProfileGateAtLaunch() {
+        return !overlayMode() && (!Profiles.hasProfiles(this)
+                || Profiles.needsNameSetup(this)
+                || (!profileChosen && !Profiles.chosenThisBoot(this)));
+    }
+
     /** Local profiles keep their names, avatars and per-person app order on this device. */
     private void startProfileFlow() {
-        Profiles.ensureFallbackIfEmpty(this);
-        if (Profiles.needsNameSetup(this)) {
+        if (!Profiles.hasProfiles(this) || Profiles.needsNameSetup(this)) {
+            if (homeShell != null) homeShell.view().setVisibility(View.INVISIBLE);
             showProfilePicker(false, null, true);
             return;
         }
         if (!profileChosen && !Profiles.chosenThisBoot(this)) {
+            if (homeShell != null) homeShell.view().setVisibility(View.INVISIBLE);
             showProfilePicker(false, null, true);
             return;
         }
         profileChosen = true;
+        if (homeShell != null) homeShell.view().setVisibility(View.VISIBLE);
         applyProfile();
     }
 
@@ -2179,7 +2194,16 @@ public class MainActivity extends Activity {
             final ProfilePicker picker = profilePicker;
             root.setDescendantFocusability(focusability);
             applyProfile();
-            if (loadedProfileId != null && !loadedProfileId.equals(chosen.id)) {
+            if (homeShell != null) {
+                homeShell.view().setVisibility(View.VISIBLE);
+                if (loadedProfileId == null) {
+                    loadedProfileId = chosen.id;
+                    rebuildForProfile(chosen);
+                    homeShell.refreshApps();
+                } else if (!loadedProfileId.equals(chosen.id)) {
+                    rebuildForProfile(chosen);
+                }
+            } else if (loadedProfileId != null && !loadedProfileId.equals(chosen.id)) {
                 rebuildForProfile(chosen);
             }
             if (homeShell != null) homeShell.focusDefault();
@@ -2218,8 +2242,18 @@ public class MainActivity extends Activity {
             applyProfile();
             // Another person: Home is rebuilt with their arrangement right here, behind the picker, which then fades
             // away directly onto Home (never flashing the profile pane underneath).
+            final boolean wasHidden = homeShell != null && homeShell.view().getVisibility() != View.VISIBLE;
             final boolean switched = loadedProfileId != null && !loadedProfileId.equals(chosen.id);
-            if (switched) rebuildForProfile(chosen);
+            if (homeShell != null) homeShell.view().setVisibility(View.VISIBLE);
+            if (loadedProfileId == null) {
+                loadedProfileId = chosen.id;
+                rebuildForProfile(chosen);
+                if (homeShell != null) homeShell.refreshApps();
+            } else if (switched) {
+                rebuildForProfile(chosen);
+            } else if (wasHidden && homeShell != null) {
+                homeShell.refreshApps();
+            }
             final boolean returnToProfilePane = editor && target != null && !fromSettings;
             final boolean restoreOpener = !returnToProfilePane && editor && !switched
                     && profileOpener != null && profileOpener.isAttachedToWindow();
