@@ -16,7 +16,7 @@ android {
         buildConfigField 'boolean', 'IS_PLAY_STORE_BUILD', providers.gradleProperty('playBuild').getOrElse('false')
         // Release-asset target only. Profiles are local on every device.
         buildConfigField 'boolean', 'TARGET_GOOGLE_TV', providers.gradleProperty('googleAccountsEnabled').getOrElse('true')
-        buildConfigField 'String', 'UPDATE_REPO', '"' + providers.gradleProperty('updateRepo').getOrElse('ElvanParthasarathy/Nyekil-TV-Home') + '"'
+        buildConfigField 'String', 'UPDATE_REPO', '"' + providers.gradleProperty('updateRepo').getOrElse('ElvanParthasarathy/IyalTVHome') + '"'
     }
 
     buildFeatures {

@@ -1,125 +1,68 @@
-# Iyal TV Home (இயல்)
+# Iyal TV Home · இயல்
 
-Official product page: [Iyal TV Home](https://elvanparthasarathy.vercel.app/products/elvan-tv).
+A launcher for **Android TV and Google TV** built around the D-pad. Pin your favorite apps to the dock, switch local profiles, and open TV controls from a single settings grid.
 
-> An ultra-fast, ad-free reference launcher for Android TV and Google TV with authentic Google TV UI/UX and zero bloat.  
-> Maintained by **Elvan Parthasarathy** ([@ElvanParthasarathy](https://github.com/ElvanParthasarathy)).
+Developed and maintained by [Elvan Parthasarathy](https://github.com/ElvanParthasarathy) · [Releases](https://github.com/ElvanParthasarathy/IyalTVHome/releases) · [Build from source](#build-from-source) · [License](LICENSE)
 
----
+![Iyal TV Home with the Home tab selected, pinned apps in the dock and the apps shelf below](docs/screenshots/home.png)
 
-![Iyal TV Home Preview](docs/screenshots/elvantv_home.png)
+## Explore the launcher
 
----
+Move **Left** and **Right** across the dock. Press **Down** to enter the shelf below it. Select a tile with **OK** and press **Back** to return.
 
-## Profiles and navigation on Tata Play Binge+
+| App focus | More Apps |
+|---|---|
+| ![YouTube selected with a red background tint and an App info shortcut](docs/screenshots/app-focus.png) | ![More Apps selected with the installed apps shelf below the dock](docs/screenshots/more-apps.png) |
+| Focus an app to reveal its shortcuts and a matching background color. | Browse installed apps without changing your pinned shortcuts. |
 
-The launcher opens the profile flow before showing Home. With no saved profiles, create the first local profile to continue. Updating an existing installation preserves its profiles.
+## Settings
 
-On Android 11 we tested the release build with `-PgoogleAccountsEnabled=false` at 1080p and 0.5× animation scales. The focused tile moves immediately. The background tint waits 135 ms for focus to settle. Rapid navigation improved across six runs per build, while isolated presses showed more jank. See the [Tata Play performance report](https://github.com/ElvanParthasarathy/tataplay-bingeplus-androidtv/blob/main/RAM-REPORT.md#navigation-tests-on-android-11) for measurements and limitations.
+Select the gear and press **Down** to reach the settings grid. Choose **Home language** to change the launcher language, **Profiles** to manage local profiles, or **Sound output** to choose where audio plays.
 
-## Highlights
+![Ten settings tiles including Network, System settings, Profiles, Applications, Sound output, Button remapper, Home language, Software update, About and Special access](docs/screenshots/settings-grid.png)
 
-* **Authentic Google TV Experience:**
-  * **Circular App Cards:** Pixel-perfect circular app icons normalized across system and sideloaded apps.
-  * **Dwelling Focus Ring:** Smooth white circular focus ring that gently breathes when dwelling on an app.
-  * **Luminous Ambient Halo:** Rich, color-matched ambient halo that hugs the active card and smoothly transitions between brand colors.
-  * **Asymmetrical Living Atmosphere:** Right-heavy background wash that casts cinematic living-room lighting across your screen.
-  * **Translucent Reorder Squircle:** Frosted squircle action tile (`#2EFFFFFF` with `22dp` curved corners) with internal arrows and typography, allowing background ambient light to pass right through.
-  * **Interactive Reorder Mode:** Native "Arrange your apps" screen with smooth tile sliding animations, indicator arrows, and centered "Done" pill button.
+All four screenshots were captured on a Tata Play Binge+ running Android 11 at 1920 × 1080. Installed apps and available system controls vary by device.
 
-| Focused Ambient Halo | Translucent Reorder Squircle |
-| :---: | :---: |
-| ![Luminous Halo](docs/screenshots/glow_focus.png) | ![Reorder Squircle](docs/screenshots/reorder_tile.png) |
+## Build from source
 
-* **Zero Bloat, Zero Telemetry:**
-  * **No Network Permission:** The launcher does not request `android.permission.INTERNET`. Zero network calls, zero tracking, zero background analytics.
-  * **No Ads or Recommendations:** No sponsored rows, banner carousels, or unskippable promotional tiles.
-  * **Ultra-Lightweight:** Written in clean, lean plain Java and AndroidX with **zero external libraries**. Memory footprint is under 15 MB RAM, running fluidly even on entry-level 1 GB RAM smart TVs.
+Use JDK 17 and Android SDK Platform 34. The launcher targets Android 8.0 (API 26) and later. From the repository root in Windows PowerShell, run
 
----
-
-## Quick Start
-
-### 1. Build the APK from Source
-Ensure you have JDK 17 and the Android SDK installed:
-
-```bash
-cd launcher
-./gradlew assembleRelease
-```
-*(On Windows: `gradlew.bat assembleRelease`)*
-
-The compiled APK will be created at:  
-`launcher/app/build/outputs/apk/release/app-release.apk`
-
-### 2. Install onto Your TV over ADB
-Connect your TV via Wi-Fi ADB (e.g. `adb connect <tv-ip>:5555`) or USB:
-
-```bash
-adb install -r launcher/app/build/outputs/apk/release/app-release.apk
+```powershell
+Set-Location launcher
+.\gradlew.bat --no-daemon -PgoogleAccountsEnabled=false testReleaseUnitTest lintRelease assembleRelease
 ```
 
-### 3. Set as Default Home
-Launch the app and grant Home activity:
+The Android TV build produces `app/build/outputs/apk/release/app-release.apk` inside the launcher directory. The default application ID is `com.iyal.tv.launcher`.
 
-```bash
+## Install and verify Home
+
+With one authorized TV connected over ADB, run these commands from the launcher directory.
+
+```powershell
+adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell am start -n com.iyal.tv.launcher/.MainActivity
+```
+
+Create a local profile if prompted. A matching signing key is required to update an existing installation in place. Once you have confirmed the launcher opens, choose it in the TV’s default Home settings or use the following command on supported devices.
+
+```powershell
 adb shell cmd package set-home-activity com.iyal.tv.launcher/.MainActivity
 ```
 
----
+Press the physical **Home** button and check that Iyal opens. Keep the stock launcher available until you have verified Home and your recovery path.
 
-## TV Debloating Suite
+## Performance and privacy
 
-This repository includes battle-tested shell and PowerShell tools to debloat ad-heavy stock launchers on Google TV, TCL, Xiaomi, Sony, and other Android TV devices over ADB without root.
+Iyal waits for focus to settle before animating the background tint. On Tata Play Binge+, rapid navigation improved in repeated tests, while individual key presses varied. See the [device measurements and test method](https://github.com/ElvanParthasarathy/tataplay-bingeplus-androidtv/blob/main/RAM-REPORT.md#navigation-tests-on-android-11).
 
-### Core Safety Rules
-1. **Disable, Never Uninstall:** We use `pm disable-user --user 0`. Nothing is permanently deleted; every change can be reversed anytime.
-2. **Back Up First:** Always run a full backup before changing anything:
-   ```bash
-   tools/backup.sh
-   ```
-3. **One-Line Restore:**
-   ```bash
-   tools/restore.sh backup/debloat-applied.txt
-   ```
-   *(Or on Windows: `powershell -ExecutionPolicy Bypass -File tools\restore.ps1 backup\debloat-applied.txt`)*
+Profiles are local. The launcher requests internet access for features including software updates. Before sharing screenshots or diagnostic logs, remove network names, account details and device identifiers.
 
----
+## Customization and device tools
 
-## Customization
+- [Launcher configuration](launcher/app/src/main/res/values/config.xml) controls the default dock and layout.
+- [Themes](themes/README.md) describes the available appearance settings.
+- [Device setup guide](PROMPT.md) covers backups and reversible package changes. Installing Iyal does not require removing system apps.
 
-### Changing Dock Apps & Settings
-Edit `launcher/app/src/main/res/values/config.xml` before building:
-```xml
-<string-array name="dock_apps">
-    <item>com.google.android.youtube.tv</item>
-    <item>com.netflix.ninja</item>
-    <item>com.amazon.amazonvideo.livingroom</item>
-</string-array>
-```
+## License
 
-### Applying Themes
-Push custom themes and wallpapers live over ADB:
-```bash
-tools/theme.sh themes/default
-```
-
----
-
-## Supported Devices
-
-Tested and confirmed working on a wide range of hardware platforms:
-* **TCL Smart TVs** (MediaTek MT9221 / MT5867 / Realtek)
-* **Xiaomi Mi TV & TV Stick** (Amlogic S805Y / S905 series)
-* **Chromecast with Google TV** (HD & 4K)
-* **Sony BRAVIA** (Android TV 9 / 10 / Google TV)
-* Any Android TV running Android 8.0 (Oreo / API 26) through Android 14.
-
----
-
-## Credits & License
-
-* **License:** [MIT License](LICENSE)
-* **Author & Maintainer:** Elvan Parthasarathy ([@ElvanParthasarathy](https://github.com/ElvanParthasarathy))
-* **Third-party:** the Outfit typeface ([SIL Open Font License 1.1](launcher/FONT-LICENSE-OFL.txt)); copyright notices of earlier contributors are kept in [LICENSE](LICENSE), as the MIT License requires.
+[MIT License](LICENSE) · [Font license](launcher/FONT-LICENSE-OFL.txt)
