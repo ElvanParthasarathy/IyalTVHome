@@ -11,8 +11,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.iyal.tv.launcher')
         minSdk 26
         targetSdk 34
-        versionCode 17
-        versionName '3.0.0'
+        versionCode 18
+        versionName '3.0.1'
         buildConfigField 'boolean', 'IS_PLAY_STORE_BUILD', providers.gradleProperty('playBuild').getOrElse('false')
         // Release-asset target only. Profiles are local on every device.
         buildConfigField 'boolean', 'TARGET_GOOGLE_TV', providers.gradleProperty('googleAccountsEnabled').getOrElse('true')
